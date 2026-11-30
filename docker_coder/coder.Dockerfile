@@ -9,7 +9,7 @@ COPY work /opt/utils
 
 RUN set -eux \
  ## ----------------------------- Install terraform
- && source /opt/utils/script-setup-coder.sh 
+ && source /opt/utils/script-setup-coder.sh \
  && setup_terraform && setup_terraform_providers \
  ## ----------------------------- Install coder
  && setup_coder \
