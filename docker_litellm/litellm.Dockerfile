@@ -32,10 +32,10 @@ RUN set -eux \
  && git checkout --detach FETCH_HEAD \
  ## test "$(git rev-parse HEAD)" = "${LITELLM_REF}" \
  && if [ "${BUILD_DASHBOARD}" = "true" ]; then \
-      cd ui/litellm-dashboard \
+      cd litellm/ui/litellm-dashboard \
       && npm install && NODE_ENV=production npm run build \
-      && mkdir -pv  ../../litellm/proxy/_experimental \
-      && cp -rf out ../../litellm/proxy/_experimental/; \
+      && mkdir -pv ../../proxy/_experimental \
+      && cp -rf out ../../proxy/_experimental/; \
     fi \
  && cd /build \
  && python3 -m pip install --upgrade pip build \
