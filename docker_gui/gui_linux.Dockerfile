@@ -65,12 +65,10 @@ LABEL maintainer="postmaster@labnow.ai"
 SHELL ["/bin/bash", "--login", "-o", "pipefail", "-c"]
 
 COPY --from=builder /opt/selkies /opt/selkies
-COPY work/workspace-entrypoint.sh /opt/utils/workspace-entrypoint.sh
 
 RUN set -eux && cd /opt/selkies \
  && source /opt/utils/script-utils.sh \
  && install_apt /opt/selkies/install_list_selkies.apt \
- && chmod +x /opt/utils/workspace-entrypoint.sh \
  && usermod -a -G pulse-access root \
  && apt-get -qq update \
  && apt-get -qq install -y --no-install-recommends xterm \
@@ -97,5 +95,4 @@ ENV PULSE_RUNTIME_PATH=/run/pulse \
 EXPOSE 8080
 WORKDIR /opt/selkies
 
-ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/opt/utils/workspace-entrypoint.sh"]
-CMD ["/opt/selkies/docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/opt/selkies/docker-entrypoint.sh"]

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+if [ "${1:-}" = "/bin/bash" ] && [ "${2:-}" = "start-supervisord.sh" ]; then
+  exec "$@"
+fi
+
 #
 # Runtime env
 #
