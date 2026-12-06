@@ -28,9 +28,8 @@ RUN set -eux \
  && chmod +x /opt/ignis/*.sh \
  && git init \
  && git remote add origin https://github.com/Nystik-gh/ignis.git \
- && git fetch --depth 1 origin 5703ec8ac880e9910233fdbc5715ad7650ea1c2c \
+ && git fetch --depth 1 origin main \
  && git checkout --detach FETCH_HEAD \
- && test "$(git rev-parse HEAD)" = 5703ec8ac880e9910233fdbc5715ad7650ea1c2c \
  && git apply /opt/ignis/workspace.patch \
  ## Install build-time dependencies explicitly: NODE_ENV=production would otherwise omit esbuild.
  && npm install --include=dev --prefer-offline --no-audit --fetch-retries=5 \
