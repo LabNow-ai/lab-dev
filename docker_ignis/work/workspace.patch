@@ -2,15 +2,11 @@ diff --git a/apps/ignis-server/scripts/entrypoint.sh b/apps/ignis-server/scripts
 index fc14a76..09e7e8b 100644
 --- a/apps/ignis-server/scripts/entrypoint.sh
 +++ b/apps/ignis-server/scripts/entrypoint.sh
-@@ -44,7 +44,7 @@ else
- fi
-
-
+@@ -65,3 +65,3 @@
 -OBSIDIAN_DIR="/app/obsidian-app"
 +OBSIDIAN_DIR="${OBSIDIAN_ASSETS_PATH:-/app/obsidian-app}"
  OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
  OBSIDIAN_STAMP="$OBSIDIAN_DIR/.obsidian-version"
-
 @@ -139,18 +139,16 @@ fi
 
 
@@ -56,26 +52,6 @@ index f9f4cb7..7d240ae 100644
 
  async function fetchJson(path, opts = {}) {
    const res = await fetch(`${BASE}${path}`, opts);
-diff --git a/apps/ignis-server/server/static/index-html.js b/apps/ignis-server/server/static/index-html.js
-index ff9d39e..ae0853a 100644
---- a/apps/ignis-server/server/static/index-html.js
-+++ b/apps/ignis-server/server/static/index-html.js
-@@ -29,6 +29,15 @@ function buildIndexHtml() {
-     scripts.push(match[1]);
-   }
-
-+  // Obsidian 1.15.1 preloads app.js and starts it from an inline script.
-+  // Ignis uses its own HTML, so load the bundle after the discovered libraries.
-+  if (
-+    !scripts.includes("app.js") &&
-+    obsidianHtml.includes('<link href="app.js" rel="preload" as="script"/>')
-+  ) {
-+    scripts.push("app.js");
-+  }
-+
-   // Version Obsidian's assets by the Obsidian version so an upgrade busts their immutable cache.
-   // Omitted when the version is unknown, so nothing is pinned immutable against a wrong version.
-   const ov = config.obsidianVersion;
 diff --git a/packages/bridge/src/file-actions.js b/packages/bridge/src/file-actions.js
 index 5800d8e..21c786a 100644
 --- a/packages/bridge/src/file-actions.js
@@ -453,10 +429,10 @@ index c6ec902..b1cb19c 100644
      expect(globalThis.__currentVaultId).toBe("Abra");
    });
 
-diff --git a/packages/shim/src/util/proxy.js b/packages/shim/src/util/proxy.js
+diff --git a/packages/shim/src/util/proxy/proxy.js b/packages/shim/src/util/proxy/proxy.js
 index 9044f58..bf8011c 100644
---- a/packages/shim/src/util/proxy.js
-+++ b/packages/shim/src/util/proxy.js
+--- a/packages/shim/src/util/proxy/proxy.js
++++ b/packages/shim/src/util/proxy/proxy.js
 @@ -33,7 +33,7 @@ export async function proxyFetch({ url, method, headers, body }) {
    // Use native fetch to avoid an unnecessary call through the shim. proxy is already same origin.
    const nativeFetch = window.__originalFetch || fetch;
