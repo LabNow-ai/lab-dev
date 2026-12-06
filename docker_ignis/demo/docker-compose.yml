@@ -12,13 +12,9 @@ services:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
       - PORT=${IGNIS_PORT:-8080}
-      - VAULT_ROOT=/vaults
-      - OBSIDIAN_VERSION=${OBSIDIAN_VERSION:-1.12.7}
-      - OBSIDIAN_ASSETS_PATH=/app/obsidian-app
+      - OBSIDIAN_VERSION=${OBSIDIAN_VERSION:-1.15.1}
     volumes:
-      - ${IGNIS_VAULT_DIR:-./vaults}:/vaults
-      - ${IGNIS_DATA_DIR:-./data}:/app/data
-      - ignis-obsidian:/app/obsidian-app
+      - ${IGNIS_DATA_DIR:-./data}:/srv/ignis
     ports:
       - "${IGNIS_PUBLISH_HOST:-127.0.0.1}:${IGNIS_PORT:-8080}:8080"
     logging:
@@ -26,6 +22,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-volumes:
-  ignis-obsidian:

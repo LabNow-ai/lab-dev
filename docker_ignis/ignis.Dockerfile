@@ -10,7 +10,8 @@ LABEL maintainer="postmaster@labnow.ai"
 ENV NODE_ENV=production \
     PORT=8080 \
     PUID=1000 \
-    PGID=1000
+    PGID=1000 \
+    IGNIS_WORKSPACE_MODE=true
 ENV VAULT_ROOT=/vaults
 ENV IGNIS_OBSIDIAN_PIN=1.15.1
 ENV OBSIDIAN_VERSION=$IGNIS_OBSIDIAN_PIN
@@ -31,20 +32,19 @@ RUN set -eux \
  && git checkout --detach FETCH_HEAD \
  && test "$(git rev-parse HEAD)" = 5703ec8ac880e9910233fdbc5715ad7650ea1c2c \
  && git apply /opt/ignis/workspace.patch \
- && mv /opt/ignis/start-ignis.sh /app/ \
  ## Install build-time dependencies explicitly: NODE_ENV=production would otherwise omit esbuild.
  && npm install --include=dev --prefer-offline --no-audit --fetch-retries=5 \
  && IGNIS_BUILD=labnow npm run build \
  && chmod +x /app/apps/ignis-server/scripts/entrypoint.sh \
- && ln -sf /app/start-ignis.sh /usr/local/bin/ignis-server \
+ && ln -sf /opt/ignis/start-ignis.sh /usr/local/bin/ignis-server \
  && rm /opt/ignis/workspace.patch \
  && npm cache clean --force \
  && source /opt/utils/script-utils.sh && install__clean
 
-# Data volumes
-VOLUME ["/vaults", "/app/obsidian-app", "/app/data"]
+# Workspace data
+VOLUME ["/srv/ignis"]
 
 EXPOSE 8080
 
 ENTRYPOINT ["tini", "-g", "--"]
-CMD ["/app/start-ignis.sh"]
+CMD ["/opt/ignis/start-ignis.sh"]
