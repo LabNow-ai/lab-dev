@@ -6,12 +6,26 @@ set -eu
 
 IGNIS_HOME="${IGNIS_HOME:-/root/.ignis}"
 mkdir -pv "$IGNIS_HOME"
-mkdir -pv "/vaults"
-mkdir -pv "/app/data"
-mkdir -pv "/app/obsidian-app"
 
-# Set ownership for data directories
-chown -R ${PUID:-1000}:${PGID:-1000} /vaults /app/data /app/obsidian-app 2>/dev/null || true
+if [ "${IGNIS_WORKSPACE_MODE:-false}" = "true" ]; then
+    if ! mountpoint -q /srv/ignis; then
+        echo "Ignis workspace mode requires the Lab's persistent volume at /srv/ignis." >&2
+        exit 1
+    fi
+
+    export VAULT_ROOT=/srv/ignis/vaults
+    export DATA_ROOT=/srv/ignis/data
+    export OBSIDIAN_ASSETS_PATH=/srv/ignis/obsidian-app
+fi
+
+VAULT_ROOT="${VAULT_ROOT:-/vaults}"
+DATA_ROOT="${DATA_ROOT:-/app/data}"
+OBSIDIAN_ASSETS_PATH="${OBSIDIAN_ASSETS_PATH:-/app/obsidian-app}"
+mkdir -pv "$VAULT_ROOT" "$DATA_ROOT" "$OBSIDIAN_ASSETS_PATH"
+
+# Best effort for read-only mounts or root_squash filesystems.
+chown -R "${PUID:-1000}:${PGID:-1000}" \
+    "$VAULT_ROOT" "$DATA_ROOT" "$OBSIDIAN_ASSETS_PATH" 2>/dev/null || true
 
 # Healthcheck function
 healthcheck() {
@@ -23,7 +37,7 @@ healthcheck() {
 }
 
 # Run healthcheck if requested
-if [ "$1" = "healthcheck" ]; then
+if [ "${1:-}" = "healthcheck" ]; then
     healthcheck
 fi
 

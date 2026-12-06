@@ -7,14 +7,14 @@ FROM ${BASE_NAMESPACE:+$BASE_NAMESPACE/}${BASE_IMG}
 LABEL maintainer="postmaster@labnow.ai"
 # LABEL com.thiefling.ignis.obsidian-version="1.15.1"
 
-ENV NODE_ENV=production
-ENV PORT=8080
+ENV NODE_ENV=production \
+    PORT=8080 \
+    PUID=1000 \
+    PGID=1000
 ENV VAULT_ROOT=/vaults
 ENV IGNIS_OBSIDIAN_PIN=1.15.1
 ENV OBSIDIAN_VERSION=$IGNIS_OBSIDIAN_PIN
 ENV OBSIDIAN_ASSETS_PATH=/app/obsidian-app
-ENV PUID=1000
-ENV PGID=1000
 
 WORKDIR /app
 
@@ -31,7 +31,6 @@ RUN set -eux \
  && git checkout --detach FETCH_HEAD \
  && test "$(git rev-parse HEAD)" = 5703ec8ac880e9910233fdbc5715ad7650ea1c2c \
  && git apply /opt/ignis/workspace.patch \
- && install -m 0755 /opt/ignis/start-ignis-workspace.sh /usr/local/bin/start-ignis-workspace.sh \
  && mv /opt/ignis/start-ignis.sh /app/ \
  ## Install build-time dependencies explicitly: NODE_ENV=production would otherwise omit esbuild.
  && npm install --include=dev --prefer-offline --no-audit --fetch-retries=5 \
@@ -48,4 +47,4 @@ VOLUME ["/vaults", "/app/obsidian-app", "/app/data"]
 EXPOSE 8080
 
 ENTRYPOINT ["tini", "-g", "--"]
-CMD ["/app/apps/ignis-server/scripts/entrypoint.sh"]
+CMD ["/app/start-ignis.sh"]
