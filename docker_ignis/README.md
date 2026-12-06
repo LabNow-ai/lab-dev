@@ -14,7 +14,7 @@ The Ignis container hosts services on the following port:
 - `PUID`: User ID for file ownership (defaults to `1000`).
 - `PGID`: Group ID for file ownership (defaults to `1000`).
 - `VAULT_ROOT`: Path to vaults directory (defaults to `/vaults`).
-- `OBSIDIAN_VERSION`: Obsidian version to download (defaults to `1.12.7`).
+- `OBSIDIAN_VERSION`: Obsidian version to download (defaults to `1.15.1`).
 - `OBSIDIAN_ASSETS_PATH`: Path to Obsidian app cache (defaults to `/app/obsidian-app`).
 
 ---
