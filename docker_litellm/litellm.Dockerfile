@@ -5,8 +5,8 @@ ARG BASE_IMG_BUILD="node"
 # prisma-python invokes Node again for migration operations, so node is required in runtime.
 ARG BASE_IMG="node"
 
-# Leave the version tag empty to use the latest available release version of litellm.
-ARG LITELLM_REF=""
+# Keep this release aligned with the Prisma version in the runtime stage.
+ARG LITELLM_REF="v1.111.1"
 ARG BUILD_DASHBOARD="true"
 
 # --- Building Stage ---
@@ -22,13 +22,10 @@ WORKDIR /build
 # Clone the fixed source and build its Python wheel.
 # Dashboard export is optional: the API proxy does not depend on the browser dashboard.
 RUN set -eux \
- && VER_LITELLM="v$(curl -fsSL "https://api.github.com/repos/BerriAI/litellm/releases/latest" | jq -r '.tag_name' | sed 's/[^0-9.\-]*//g')" \
- && VER_LITELLM=$( test -n "${LITELLM_REF}" && echo "${LITELLM_REF}" || echo "${VER_LITELLM}" ) \
- && echo "Specified LITELLM_REF=${LITELLM_REF}, using version: ${VER_LITELLM}" \
  && URL_LITELLM="https://github.com/BerriAI/litellm.git" \
- && echo "Checking out litellm ${VER_LITELLM} from: ${URL_LITELLM}" \
+ && echo "Checking out litellm ${LITELLM_REF} from: ${URL_LITELLM}" \
  && git init . && git remote add origin ${URL_LITELLM} \
- && git fetch --depth 1 origin ${VER_LITELLM} \
+ && git fetch --depth 1 origin "${LITELLM_REF}" \
  && git checkout --detach FETCH_HEAD \
  ## test "$(git rev-parse HEAD)" = "${LITELLM_REF}" \
  && if [ "${BUILD_DASHBOARD}" = "true" ]; then \
@@ -60,7 +57,7 @@ RUN set -eux && mkdir -pv /opt/litellm \
  && ln -sf /opt/litellm/start-litellm.sh /usr/local/bin/start-litellm.sh \
  && WHEEL="$(find /tmp -maxdepth 1 -name '*.whl' -print -quit)" \
  && test -n "${WHEEL}" \
- && pip install --no-cache-dir "${WHEEL}[proxy]" "fastapi==0.136.3" "prisma==0.15.0" \
+ && pip install --no-cache-dir "${WHEEL}[proxy]" "fastapi==0.136.3" "prisma==0.11.0" \
  && python3 -c 'from fastapi.dependencies.utils import get_flat_dependant; import prisma' \
  && PRISMA_SCHEMA=$(python3 -c 'import pathlib, litellm; print(pathlib.Path(litellm.__file__).parent / "proxy" / "schema.prisma")') \
  && test -f "${PRISMA_SCHEMA}" \
@@ -68,7 +65,9 @@ RUN set -eux && mkdir -pv /opt/litellm \
  ## root-owned caches, while the runtime starts with HOME=/opt/litellm.
  && PRISMA_HOME_DIR="${HOME_LITELLM}" prisma generate --schema "${PRISMA_SCHEMA}" \
  && test -d "${HOME_LITELLM}/.cache/prisma-python" \
- && source /opt/utils/script-utils.sh && install__clean
+ && source /opt/utils/script-utils.sh && install__clean \
+ && LITELLM_LOCAL_MODEL_COST_MAP=True PRISMA_HOME_DIR="${HOME_LITELLM}" \
+      python3 -c 'from prisma import Prisma; from litellm.proxy.db.prisma_engine import initialize_query_engine; initialize_query_engine(Prisma(use_dotenv=False))'
 
 VOLUME /root/workspace
 EXPOSE 4000
