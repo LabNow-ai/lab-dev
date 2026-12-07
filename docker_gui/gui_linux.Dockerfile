@@ -69,6 +69,10 @@ COPY --from=builder /opt/selkies /opt/selkies
 RUN set -eux && cd /opt/selkies \
  && source /opt/utils/script-utils.sh \
  && install_apt /opt/selkies/install_list_selkies.apt \
+ && usermod -a -G pulse-access root \
+ && apt-get -qq update \
+ && apt-get -qq install -y --no-install-recommends xterm \
+ && sed -i '/^set -x$/d' /opt/selkies/docker-entrypoint.sh \
  && if [ -f /opt/selkies/lib/selkies_input_interposer.so ]; then \
       ln -sf /opt/selkies/lib/selkies_input_interposer.so /usr/lib/selkies_input_interposer.so \
       && ln -sf /opt/selkies/lib/selkies_input_interposer.so /usr/lib/selkies_joystick_interposer.so ; \
@@ -84,8 +88,14 @@ RUN set -eux && cd /opt/selkies \
  && install__clean
 
 ENV PATH=/opt/selkies:/opt/conda/bin:${PATH}
+ENV PULSE_RUNTIME_PATH=/run/pulse \
+    SELKIES_MODE=webrtc \
+    XVFB_SCREEN=1280x720x24 \
+    SELKIES_ADDR=0.0.0.0 \
+    SELKIES_PORT=8080 \
+    SELKIES_ENABLE_DUAL_MODE=false
 
 EXPOSE 8080
 WORKDIR /opt/selkies
 
-ENTRYPOINT ["/opt/selkies/docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/opt/selkies/docker-entrypoint.sh"]

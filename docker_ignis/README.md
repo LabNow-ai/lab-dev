@@ -13,21 +13,21 @@ The Ignis container hosts services on the following port:
 - `PORT`: Server port (defaults to `8080`).
 - `PUID`: User ID for file ownership (defaults to `1000`).
 - `PGID`: Group ID for file ownership (defaults to `1000`).
-- `VAULT_ROOT`: Path to vaults directory (defaults to `/vaults`).
-- `OBSIDIAN_VERSION`: Obsidian version to download (defaults to `1.12.7`).
-- `OBSIDIAN_ASSETS_PATH`: Path to Obsidian app cache (defaults to `/app/obsidian-app`).
+- `OBSIDIAN_VERSION`: Obsidian version to download (defaults to `1.15.1`).
+- `IGNIS_WORKSPACE_MODE`: Defaults to `true`; requires the persistent data mount at `/srv/ignis`.
 
 ---
 
 ## 2. Data Persistence
 
-Ignis persists data in the following locations:
+Ignis stores all persistent data under `/srv/ignis`:
 
-- **`/vaults`**: Stores Obsidian vaults. Each subfolder represents a vault.
-- **`/app/data`**: Stores Ignis state, server plugin settings, and sync configuration.
-- **`/app/obsidian-app`**: Caches the Obsidian application (first run downloads it).
+- **`/srv/ignis/vaults`**: Stores Obsidian vaults. Each subfolder represents a vault.
+- **`/srv/ignis/data`**: Stores Ignis state, server plugin settings, and sync configuration.
+- **`/srv/ignis/obsidian-app`**: Caches the Obsidian application (first run downloads it).
 
 ### Important Notes:
+- Mount a persistent volume or host directory at `/srv/ignis`; workspace mode refuses to start without it.
 - File ownership is controlled by `PUID` and `PGID` environment variables.
 - On first run, Obsidian and the `obsidian-headless` CLI are downloaded automatically.
 - For offline install, mount a manually downloaded Obsidian `.deb` at `/packages/obsidian.deb` and set `OBSIDIAN_PACKAGE=/packages/obsidian.deb`.
@@ -70,7 +70,7 @@ Visit `http://localhost:8080` to access the Ignis web interface.
 
 ### Add Vaults
 
-Place your Obsidian vault folders inside the `vaults` directory:
+Place your Obsidian vault folders inside `/srv/ignis/vaults`:
 ```
 vaults/
 ├── MyVault/
@@ -97,9 +97,7 @@ docker run -d \
   --name svc-ignis \
   --hostname svc-ignis \
   -p 8080:8080 \
-  -v /path/to/vaults:/vaults \
-  -v ignis-data:/app/data \
-  -v ignis-obsidian:/app/obsidian-app \
+  -v ignis-data:/srv/ignis \
   -e PUID=1000 \
   -e PGID=1000 \
   quay.io/labnow/ignis:latest

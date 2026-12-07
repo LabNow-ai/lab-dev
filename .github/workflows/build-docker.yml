@@ -182,7 +182,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           source ./tool.sh
-          build_image litellm latest docker_litellm/litellm.Dockerfile && push_image litellm
+          build_image litellm latest docker_litellm/litellm.Dockerfile --build-arg "LITELLM_REF=v1.111.1"
+          push_image litellm
 
   ## DevBox - base
   job-base-dev:

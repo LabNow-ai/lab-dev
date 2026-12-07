@@ -5,15 +5,17 @@ ARG BASE_IMG="node"
 FROM ${BASE_NAMESPACE:+$BASE_NAMESPACE/}${BASE_IMG}
 
 LABEL maintainer="postmaster@labnow.ai"
-# LABEL com.thiefling.ignis.obsidian-version="1.12.7"
+# LABEL com.thiefling.ignis.obsidian-version="1.15.1"
 
-ENV NODE_ENV=production
-ENV PORT=8080
+ENV NODE_ENV=production \
+    PORT=8080 \
+    PUID=1000 \
+    PGID=1000 \
+    IGNIS_WORKSPACE_MODE=true
 ENV VAULT_ROOT=/vaults
-ENV OBSIDIAN_VERSION=1.12.7
+ENV IGNIS_OBSIDIAN_PIN=1.15.1
+ENV OBSIDIAN_VERSION=$IGNIS_OBSIDIAN_PIN
 ENV OBSIDIAN_ASSETS_PATH=/app/obsidian-app
-ENV PUID=1000
-ENV PGID=1000
 
 WORKDIR /app
 
@@ -24,20 +26,24 @@ RUN set -eux \
  && apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gosu \
  ## Clone and build ignis from source
  && chmod +x /opt/ignis/*.sh \
- && git clone --depth 1 --branch main https://github.com/Nystik-gh/ignis.git . \
- && mv /opt/ignis/start-ignis.sh /app/ \
+ && git init \
+ && git remote add origin https://github.com/Nystik-gh/ignis.git \
+ && git fetch --depth 1 origin main \
+ && git checkout --detach FETCH_HEAD \
+ && git apply /opt/ignis/workspace.patch \
  ## Install build-time dependencies explicitly: NODE_ENV=production would otherwise omit esbuild.
  && npm install --include=dev --prefer-offline --no-audit --fetch-retries=5 \
- && npm run build \
+ && IGNIS_BUILD=labnow npm run build \
  && chmod +x /app/apps/ignis-server/scripts/entrypoint.sh \
- && ln -sf /app/start-ignis.sh /usr/local/bin/ignis-server \
+ && ln -sf /opt/ignis/start-ignis.sh /usr/local/bin/ignis-server \
+ && rm /opt/ignis/workspace.patch \
  && npm cache clean --force \
  && source /opt/utils/script-utils.sh && install__clean
 
-# Data volumes
-VOLUME ["/vaults", "/app/obsidian-app", "/app/data"]
+# Workspace data
+VOLUME ["/srv/ignis"]
 
 EXPOSE 8080
 
 ENTRYPOINT ["tini", "-g", "--"]
-CMD ["/app/apps/ignis-server/scripts/entrypoint.sh"]
+CMD ["/opt/ignis/start-ignis.sh"]
