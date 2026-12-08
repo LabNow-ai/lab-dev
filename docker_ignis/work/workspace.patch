@@ -2,12 +2,20 @@ diff --git a/apps/ignis-server/scripts/entrypoint.sh b/apps/ignis-server/scripts
 index fc14a76..09e7e8b 100644
 --- a/apps/ignis-server/scripts/entrypoint.sh
 +++ b/apps/ignis-server/scripts/entrypoint.sh
-@@ -65,3 +65,3 @@
+@@ -62,10 +62,10 @@ else
+ fi
+
+
 -OBSIDIAN_DIR="/app/obsidian-app"
-+OBSIDIAN_DIR="${OBSIDIAN_ASSETS_PATH:-/app/obsidian-app}"
++OBSIDIAN_DIR="${OBSIDIAN_ASSETS_PATH:-/opt/ignis/obsidian-app}"
  OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
  OBSIDIAN_STAMP="$OBSIDIAN_DIR/.obsidian-version"
-@@ -139,18 +139,16 @@ fi
+-ASAR="/app/node_modules/.bin/asar"
++ASAR="/opt/ignis/node_modules/.bin/asar"
+
+ # OBSIDIAN_VERSION may raise the pin, never lower it.
+ if [ -z "$OBSIDIAN_VERSION" ] || [ "$OBSIDIAN_VERSION" = "$OBSIDIAN_PIN" ]; then
+@@ -153,18 +153,16 @@ fi
 
 
  # Must run after the Obsidian install, which unpacks as root.
@@ -20,15 +28,23 @@ index fc14a76..09e7e8b 100644
 +chown -R "$PUID:$PGID" "$OBSIDIAN_DIR" "$DATA_ROOT" "$VAULT_ROOT"
 
  # Install obsidian-headless (ob CLI) if not already present.
- # Not included in the image for legal reasons - installed at runtime.
+-# Not included in the image for legal reasons - installed at runtime.
++# Installed during image build for air-gapped deployments.
  if ! command -v ob &>/dev/null; then
    echo "[ignis] Installing obsidian-headless..."
 
--  if npm install -g --prefix /usr/local obsidian-headless --silent 2>/dev/null; then
-+  if timeout --kill-after=5s 25s npm install -g --prefix /usr/local obsidian-headless; then
+   if npm install -g --prefix /usr/local obsidian-headless --silent 2>/dev/null; then
      OB_VERSION=$(ob --version 2>/dev/null)
 
      if [ -n "$OB_VERSION" ]; then
+@@ -180,4 +178,4 @@ else
+ fi
+
+ # Run as the determined user
+-exec gosu "$RUN_USER" node /app/apps/ignis-server/server/index.js
+\ No newline at end of file
++exec gosu "$RUN_USER" node /opt/ignis/apps/ignis-server/server/index.js
+\ No newline at end of file
 diff --git a/apps/ignis-server/server/index.js b/apps/ignis-server/server/index.js
 index cae6f6d..b628704 100644
 --- a/apps/ignis-server/server/index.js
@@ -38,7 +54,7 @@ index cae6f6d..b628704 100644
  app.use(express.static(config.obsidianAssetsPath));
 
 -const server = app.listen(config.port, async () => {
-+const server = app.listen(Number(config.port), "127.0.0.1", async () => {
++const server = app.listen(Number(config.port), "0.0.0.0", async () => {
    console.log(`[ignis] Server running on http://localhost:${config.port}`);
    console.log(`[ignis] Vault root: ${config.vaultRoot}`);
    console.log(`[ignis] Vaults: ${Object.keys(config.vaults).join(", ")}`);

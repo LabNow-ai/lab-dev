@@ -13,24 +13,28 @@ The Ignis container hosts services on the following port:
 - `PORT`: Server port (defaults to `8080`).
 - `PUID`: User ID for file ownership (defaults to `1000`).
 - `PGID`: Group ID for file ownership (defaults to `1000`).
-- `OBSIDIAN_VERSION`: Obsidian version to download (defaults to `1.15.1`).
-- `IGNIS_WORKSPACE_MODE`: Defaults to `true`; requires the persistent data mount at `/srv/ignis`.
+- `OBSIDIAN_VERSION`: Obsidian runtime version (defaults to the image's bundled `1.15.1`).
+- `IGNIS_OBSIDIAN_PIN`: Docker build argument selecting the Obsidian version bundled in the image (defaults to `1.15.1`).
+- `OBSIDIAN_HEADLESS_VERSION`: Docker build argument selecting the bundled `obsidian-headless` version (defaults to `0.0.14`).
+- `IGNIS_WORKSPACE_ROOT`: Container path for the persistent workspace (defaults to `/srv/ignis`).
+- `VAULT_ROOT` and `DATA_ROOT`: Paths for vaults and Ignis state; default to subdirectories of `IGNIS_WORKSPACE_ROOT`.
+- `OBSIDIAN_ASSETS_PATH`: Path for the Obsidian application assets (defaults to `/opt/ignis/obsidian-app`).
+- `IGNIS_WORKSPACE_MODE`: Defaults to `true`; requires a persistent mount at `IGNIS_WORKSPACE_ROOT`.
 
 ---
 
 ## 2. Data Persistence
 
-Ignis stores all persistent data under `/srv/ignis`:
+Ignis stores persistent user data under `IGNIS_WORKSPACE_ROOT` (default `/srv/ignis`):
 
-- **`/srv/ignis/vaults`**: Stores Obsidian vaults. Each subfolder represents a vault.
-- **`/srv/ignis/data`**: Stores Ignis state, server plugin settings, and sync configuration.
-- **`/srv/ignis/obsidian-app`**: Caches the Obsidian application (first run downloads it).
+- **`$VAULT_ROOT`** (default `/srv/ignis/vaults`): Stores Obsidian vaults. Each subfolder represents a vault.
+- **`$DATA_ROOT`** (default `/srv/ignis/data`): Stores Ignis state, server plugin settings, and sync configuration.
+- **`$OBSIDIAN_ASSETS_PATH`** (default `/opt/ignis/obsidian-app`): Contains the Obsidian application assets bundled during image build.
 
 ### Important Notes:
-- Mount a persistent volume or host directory at `/srv/ignis`; workspace mode refuses to start without it.
+- Mount a persistent volume or host directory at `IGNIS_WORKSPACE_ROOT`; workspace mode refuses to start without it.
 - File ownership is controlled by `PUID` and `PGID` environment variables.
-- On first run, Obsidian and the `obsidian-headless` CLI are downloaded automatically.
-- For offline install, mount a manually downloaded Obsidian `.deb` at `/packages/obsidian.deb` and set `OBSIDIAN_PACKAGE=/packages/obsidian.deb`.
+- Both the Obsidian application and `obsidian-headless` CLI are installed during image build, so startup does not need to fetch them. Set `IGNIS_OBSIDIAN_PIN` or `OBSIDIAN_HEADLESS_VERSION` at build time to select bundled versions; changing `OBSIDIAN_VERSION` at runtime can still trigger an Obsidian download. `obsidian-headless` is marked `UNLICENSED`; only redistribute images containing it if you have the required rights.
 
 ---
 
@@ -70,7 +74,7 @@ Visit `http://localhost:8080` to access the Ignis web interface.
 
 ### Add Vaults
 
-Place your Obsidian vault folders inside `/srv/ignis/vaults`:
+Place your Obsidian vault folders inside `$VAULT_ROOT` (default `/srv/ignis/vaults`):
 ```
 vaults/
 ├── MyVault/
