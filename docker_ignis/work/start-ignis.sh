@@ -4,21 +4,24 @@ set -eu
 # Ignis Server Startup Script
 # This script handles bootstrap and health checks for the Ignis container
 
-IGNIS_HOME="${IGNIS_HOME:-/root/.ignis}"
-mkdir -pv "$IGNIS_HOME"
+OB_HOME="${OB_HOME:-/root/.ignis}"
+mkdir -pv "$OB_HOME"
 
-IGNIS_WORKSPACE_ROOT="${IGNIS_WORKSPACE_ROOT:-/srv/ignis}"
+OB_WORKSPACE_ROOT="${OB_WORKSPACE_ROOT:-/srv/ignis}"
 
-if [ "${IGNIS_WORKSPACE_MODE:-false}" = "true" ]; then
-    if ! mountpoint -q "$IGNIS_WORKSPACE_ROOT"; then
-        echo "Ignis workspace mode requires a persistent volume at $IGNIS_WORKSPACE_ROOT." >&2
-        exit 1
-    fi
-fi
+export TZ="${TZ:-Asia/Shanghai}"
+export PORT="${OB_PORT:-${PORT:-8080}}"
+export PUID="${PUID:-1000}"
+export PGID="${PGID:-1000}"
+export OBSIDIAN_VERSION="${OB_VERSION:-${OBSIDIAN_VERSION:-${OB_OBSIDIAN_PIN:-1.15.1}}}"
+export VAULT_ROOT="${OB_VAULT_ROOT:-${VAULT_ROOT:-/root/workspaces/obsidian}}"
+export DATA_ROOT="${OB_DATA_ROOT:-${DATA_ROOT:-$OB_WORKSPACE_ROOT/data}}"
+export OBSIDIAN_ASSETS_PATH="${OB_ASSETS_PATH:-${OBSIDIAN_ASSETS_PATH:-/opt/ignis/obsidian-app}}"
 
-export VAULT_ROOT="${VAULT_ROOT:-$IGNIS_WORKSPACE_ROOT/vaults}"
-export DATA_ROOT="${DATA_ROOT:-$IGNIS_WORKSPACE_ROOT/data}"
-export OBSIDIAN_ASSETS_PATH="${OBSIDIAN_ASSETS_PATH:-/opt/ignis/obsidian-app}"
+case "$VAULT_ROOT" in
+    /root/*) chmod o+x /root ;;
+esac
+
 mkdir -pv "$VAULT_ROOT" "$DATA_ROOT" "$OBSIDIAN_ASSETS_PATH"
 
 # Best effort for read-only mounts or root_squash filesystems.
@@ -27,8 +30,8 @@ chown -R "${PUID:-1000}:${PGID:-1000}" \
 
 # Healthcheck function
 healthcheck() {
-    port="${PORT:-8080}"
-    if curl -fsS --max-time 3 "http://127.0.0.1:${port}" >/dev/null 2>&1; then
+    OB_CHECK_PORT="${OB_PORT:-${PORT:-8080}}"
+    if curl -fsS --max-time 3 "http://127.0.0.1:${OB_CHECK_PORT}" >/dev/null 2>&1; then
         exit 0
     fi
     exit 1

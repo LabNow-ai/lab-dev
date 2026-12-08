@@ -8,7 +8,8 @@ index fc14a76..09e7e8b 100644
 
 -OBSIDIAN_DIR="/app/obsidian-app"
 +OBSIDIAN_DIR="${OBSIDIAN_ASSETS_PATH:-/opt/ignis/obsidian-app}"
- OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
+-OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
++OBSIDIAN_PIN="${OB_OBSIDIAN_PIN:?OB_OBSIDIAN_PIN is not set}"
  OBSIDIAN_STAMP="$OBSIDIAN_DIR/.obsidian-version"
 -ASAR="/app/node_modules/.bin/asar"
 +ASAR="/opt/ignis/node_modules/.bin/asar"
@@ -530,6 +531,42 @@ index c75e9cb..1fa7b55 100644
          method: "POST",
          headers: { "Content-Type": "application/json" },
          body: JSON.stringify({
+diff --git a/build.js b/build.js
+--- a/build.js
++++ b/build.js
+@@ -15,7 +15,7 @@
+ // Compute version info once and share across per-package builds.
+ const { version: semver } = require("./package.json");
+-const build = process.env.IGNIS_BUILD || Date.now().toString(36).slice(-7);
++const build = process.env.OB_BUILD || Date.now().toString(36).slice(-7);
+ const version = `${semver}+${build}`;
+
+ const buildInfoPath = path.join(
+   __dirname,
+@@ -31,7 +31,7 @@
+ );
+
+ // Used by packages.
+-process.env.IGNIS_BUILD_RESOLVED = build;
++process.env.OB_BUILD_RESOLVED = build;
+
+ Promise.all([
+   // Build shim-loader.js (delegated to packages/shim)
+diff --git a/packages/shim/build.js b/packages/shim/build.js
+--- a/packages/shim/build.js
++++ b/packages/shim/build.js
+@@ -3,8 +3,8 @@
+ const path = require("path");
+
+ const { version: semver } = require("../../package.json");
+
+-// Root build.js sets IGNIS_BUILD_RESOLVED when it runs first; standalone invocation falls back to a dev stamp.
++// Root build.js sets OB_BUILD_RESOLVED when it runs first; standalone invocation falls back to a dev stamp.
+-const build = process.env.IGNIS_BUILD_RESOLVED || "dev";
++const build = process.env.OB_BUILD_RESOLVED || "dev";
+
+ module.exports = esbuild.build({
+   entryPoints: [path.join(__dirname, "src", "loader.js")],
 diff --git a/packages/ui/src/views/VaultManager.svelte b/packages/ui/src/views/VaultManager.svelte
 index 59c2048..0aab858 100644
 --- a/packages/ui/src/views/VaultManager.svelte

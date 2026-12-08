@@ -7,18 +7,19 @@ FROM ${BASE_NAMESPACE:+$BASE_NAMESPACE/}${BASE_IMG}
 LABEL maintainer="postmaster@labnow.ai"
 # LABEL com.thiefling.ignis.obsidian-version="1.15.1"
 
-ARG IGNIS_OBSIDIAN_PIN=1.15.1
-ARG OBSIDIAN_HEADLESS_VERSION=0.0.14
+ARG OB_OBSIDIAN_PIN=1.15.1
+ARG OB_HEADLESS_VERSION=0.0.14
 
 ENV NODE_ENV=production \
-    PORT=8080 \
+    OB_PORT=8080 \
     PUID=1000 \
     PGID=1000 \
-    IGNIS_WORKSPACE_MODE=true
-ENV IGNIS_WORKSPACE_ROOT=/srv/ignis \
-    IGNIS_OBSIDIAN_PIN=${IGNIS_OBSIDIAN_PIN}
-ENV OBSIDIAN_VERSION=$IGNIS_OBSIDIAN_PIN
-ENV OBSIDIAN_ASSETS_PATH=/opt/ignis/obsidian-app
+    TZ=Asia/Shanghai
+ENV OB_WORKSPACE_ROOT=/srv/ignis \
+    OB_VAULT_ROOT=/root/workspaces/obsidian \
+    OB_OBSIDIAN_PIN=${OB_OBSIDIAN_PIN} \
+    OB_VERSION=${OB_OBSIDIAN_PIN} \
+    OB_ASSETS_PATH=/opt/ignis/obsidian-app
 
 WORKDIR /opt/ignis
 
@@ -37,18 +38,18 @@ RUN set -eux \
  && git apply /tmp/workspace.patch \
  ## Install build-time dependencies explicitly: NODE_ENV=production would otherwise omit esbuild.
  && npm install --include=dev --prefer-offline --no-audit --fetch-retries=5 \
- && IGNIS_BUILD=labnow npm run build \
+ && OB_BUILD=labnow npm run build \
  && chmod +x /opt/ignis/apps/ignis-server/scripts/entrypoint.sh \
  ## Bundle the pinned Obsidian application so containers do not download it on first startup.
- && mkdir -p "$OBSIDIAN_ASSETS_PATH" \
- && curl -fSL "https://github.com/obsidianmd/obsidian-releases/releases/download/v${IGNIS_OBSIDIAN_PIN}/obsidian-${IGNIS_OBSIDIAN_PIN}.asar.gz" -o /tmp/obsidian.asar.gz \
+ && mkdir -p "$OB_ASSETS_PATH" \
+ && curl -fSL "https://github.com/obsidianmd/obsidian-releases/releases/download/v${OB_OBSIDIAN_PIN}/obsidian-${OB_OBSIDIAN_PIN}.asar.gz" -o /tmp/obsidian.asar.gz \
  && gunzip /tmp/obsidian.asar.gz \
- && ./node_modules/.bin/asar extract /tmp/obsidian.asar "$OBSIDIAN_ASSETS_PATH" \
- && test -f "$OBSIDIAN_ASSETS_PATH/index.html" \
- && printf '%s\n' "$IGNIS_OBSIDIAN_PIN" > "$OBSIDIAN_ASSETS_PATH/.obsidian-version" \
+ && ./node_modules/.bin/asar extract /tmp/obsidian.asar "$OB_ASSETS_PATH" \
+ && test -f "$OB_ASSETS_PATH/index.html" \
+ && printf '%s\n' "$OB_OBSIDIAN_PIN" > "$OB_ASSETS_PATH/.obsidian-version" \
  && rm /tmp/obsidian.asar \
  ## Bundle obsidian-headless for air-gapped runtime environments.
- && npm install --global --prefix /usr/local --no-audit --no-fund "obsidian-headless@${OBSIDIAN_HEADLESS_VERSION}" \
+ && npm install --global --prefix /usr/local --no-audit --no-fund "obsidian-headless@${OB_HEADLESS_VERSION}" \
  && command -v ob \
  && ob --version \
  && mv /tmp/start-ignis.sh /opt/ignis/start-ignis.sh \
