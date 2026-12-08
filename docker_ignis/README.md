@@ -10,27 +10,34 @@ The Ignis container hosts services on the following port:
 - **`8080` (HTTP)**: Web interface for vault management and synchronization.
 
 ### Key Environment Variables:
-- `PORT`: Server port (defaults to `8080`).
-- `PUID`: User ID for file ownership (defaults to `1000`).
-- `PGID`: Group ID for file ownership (defaults to `1000`).
-- `OBSIDIAN_VERSION`: Obsidian version to download (defaults to `1.15.1`).
-- `IGNIS_WORKSPACE_MODE`: Defaults to `true`; requires the persistent data mount at `/srv/ignis`.
+- `OB_PORT`: Server port (defaults to `8080`).
+- `PUID` and `PGID`: User and group IDs for file ownership (default to `1000`).
+- `TZ`: Container timezone (defaults to `Asia/Shanghai`).
+- `OB_VERSION`: Obsidian runtime version (defaults to the image's bundled `1.15.1`).
+- `OB_OBSIDIAN_PIN`: Docker build argument selecting the bundled Obsidian version (defaults to `1.15.1`).
+- `OB_HEADLESS_VERSION`: Docker build argument selecting the bundled `obsidian-headless` version (defaults to `0.0.14`).
+- `OB_STORAGE_DIR`: Single host directory mounted for both vaults and Ignis state (defaults to `./workspace`).
+- `OB_WORKSPACE_ROOT`: Container path for Ignis state (defaults to `/root/workspaces/obsidian/.ob`).
+- `OB_VAULT_ROOT`: Obsidian vault directory (defaults to `/root/workspaces/obsidian`).
+- `OB_DATA_ROOT`: Ignis state directory (defaults to `/root/workspaces/obsidian/.ob/data`).
+- `OB_ASSETS_PATH`: Path for Obsidian application assets (defaults to `/opt/ignis/obsidian-app`).
 
 ---
 
 ## 2. Data Persistence
 
-Ignis stores all persistent data under `/srv/ignis`:
+Compose mounts one host directory at `$OB_VAULT_ROOT` (default `/root/workspaces/obsidian`). Vault folders and Ignis state remain separated inside it:
 
-- **`/srv/ignis/vaults`**: Stores Obsidian vaults. Each subfolder represents a vault.
-- **`/srv/ignis/data`**: Stores Ignis state, server plugin settings, and sync configuration.
-- **`/srv/ignis/obsidian-app`**: Caches the Obsidian application (first run downloads it).
+- **`$OB_VAULT_ROOT`** (default `/root/workspaces/obsidian`): Stores Obsidian vaults. Each subfolder represents a vault.
+- **`$OB_DATA_ROOT`** (default `/root/workspaces/obsidian/.ob/data`): Stores Ignis state, server plugin settings, and sync configuration. The `.ob` directory is hidden and is not treated as a vault.
+- **`$OB_ASSETS_PATH`** (default `/opt/ignis/obsidian-app`): Contains the Obsidian application assets bundled during image build.
 
 ### Important Notes:
-- Mount a persistent volume or host directory at `/srv/ignis`; workspace mode refuses to start without it.
-- File ownership is controlled by `PUID` and `PGID` environment variables.
-- On first run, Obsidian and the `obsidian-headless` CLI are downloaded automatically.
-- For offline install, mount a manually downloaded Obsidian `.deb` at `/packages/obsidian.deb` and set `OBSIDIAN_PACKAGE=/packages/obsidian.deb`.
+- By default, `./workspace` under the Compose directory contains both vault folders and Ignis state. Back up this directory to preserve both.
+- Existing installs using separate `./data` and `./vaults` directories must copy their vault folders into `./workspace/` and the old `./data/data` contents into `./workspace/.ob/data/` before switching.
+- The directories are created at startup; a persistent mount is optional.
+- File ownership is controlled by `PUID` and `PGID`.
+- Both the Obsidian application and `obsidian-headless` CLI are installed during image build, so startup does not need to fetch them. Set `OB_OBSIDIAN_PIN` or `OB_HEADLESS_VERSION` at build time to select bundled versions; changing `OB_VERSION` at runtime can still trigger an Obsidian download. `obsidian-headless` is marked `UNLICENSED`; only redistribute images containing it if you have the required rights.
 
 ---
 
@@ -70,7 +77,7 @@ Visit `http://localhost:8080` to access the Ignis web interface.
 
 ### Add Vaults
 
-Place your Obsidian vault folders inside `/srv/ignis/vaults`:
+Place your Obsidian vault folders inside `$OB_VAULT_ROOT` (default `/root/workspaces/obsidian`). Ignis state is stored in the hidden `.ob` subdirectory:
 ```
 vaults/
 ├── MyVault/
@@ -97,7 +104,7 @@ docker run -d \
   --name svc-ignis \
   --hostname svc-ignis \
   -p 8080:8080 \
-  -v ignis-data:/srv/ignis \
+  -v ignis-workspace:/root/workspaces/obsidian \
   -e PUID=1000 \
   -e PGID=1000 \
   quay.io/labnow/ignis:latest
