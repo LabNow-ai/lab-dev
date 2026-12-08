@@ -7,7 +7,7 @@ set -eu
 OB_HOME="${OB_HOME:-/root/.ignis}"
 mkdir -pv "$OB_HOME"
 
-OB_WORKSPACE_ROOT="${OB_WORKSPACE_ROOT:-/srv/ignis}"
+OB_WORKSPACE_ROOT="${OB_WORKSPACE_ROOT:-/root/workspaces/obsidian/.ob}"
 
 export TZ="${TZ:-Asia/Shanghai}"
 export PORT="${OB_PORT:-${PORT:-8080}}"
