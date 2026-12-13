@@ -1,44 +1,20 @@
 % ==============================================================================
-% Selkies Docker Image APT Package Dependencies
+% Selkies 2.3 runtime support packages
+% Xvfb, window management, streaming, and the optional desktop are supplied by
+% the Selkies bundle.
 % ==============================================================================
 
-% 1. X11 Virtual Display & Core Services
-xvfb xserver-xorg-core dbus-x11              % Headless virtual display server, core Xorg framework, and DBus for IPC.
-x11-xserver-utils x11-utils x11-xkb-utils    % Core X11 utilities for resolution scaling, window management, and key mapping.
+% 1. Desktop appearance
+adwaita-icon-theme breeze-icon-theme breeze-gtk-theme % Icons and GTK themes for desktop applications.
 
-% 2. Desktop Environment & Window Management
-openbox xsettingsd xclip                     % Lightweight window manager, X11 daemon config, and remote clipboard support.
+% 2. Audio configuration and utilities
+libasound2-data pulseaudio-utils % ALSA configuration and PulseAudio command-line tools for container audio.
 
-% 3. Screen Capture & Remote Input Libraries
-libx11-xcb1 libxcb-dri3-0 libxext6           % XCB interoperability and DRI3 hardware graphics acceleration.
-libxdamage1 libxfixes3 libxv1                % Screen damage tracking and cursor fixes for low-latency capture.
-libxtst6                                     % X Test extension for injecting remote WebRTC mouse and keyboard events.
+% 3. X11 application integration
+xclip xdg-utils % Clipboard access and standard desktop-opening helpers for X11 applications.
 
-% 4. Keyboard Layout & Input Mapping
-libxkbcommon0 libxkbcommon-dev               % Keyboard layout processing and keycode translation for remote input.
+% 4. X11 inspection and display utilities
+x11-utils x11-xserver-utils % Tools for inspecting and configuring the X11 display.
 
-% 5. Wayland Compatibility Layer
-libwayland-client0 libwayland-server0 libwayland-egl1 % Wayland client/server protocols and EGL contexts.
-
-% 6. Audio Server Infrastructure
-pulseaudio libpulse0                         % Virtual audio daemon and client library to intercept container audio streams.
-
-% 7. GStreamer Multimedia Pipeline Core
-gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-gl % GStreamer CLI, base plugins, and OpenGL support for hardware rendering.
-gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav % Comprehensive plugins (including FFmpeg/H.264) for video stream encoding.
-
-% 8. GStreamer Audio Bridging
-gstreamer1.0-alsa gstreamer1.0-pulseaudio    % Audio I/O plugins routing PulseAudio streams into the WebRTC pipeline.
-
-% 9. Video Frame Pre-processing
-libyuv0                                      % Essential YUV video scaling and color space conversion before encoding.
-
-% 10. Control Plane & Language Bindings
-python3-gi python3-gst-1.0                   % Python bindings for GObject and GStreamer to orchestrate media pipelines.
-
-% 11. Rust Selkies capture and rendering libraries
-libdrm2 libgbm1 libinput10 libudev1 libva2 libva-drm2 % Runtime libraries used by pixelflux and the compositor.
-libxcb1 libxcb-shm0 libxcb-xfixes0            % XCB shared-memory and cursor capture.
-
-% 12. System Level Essentials
-libatomic1                                   % Atomic operations for thread-safe C/C++ audio/video processing.
+% 5. Basic terminal application
+xterm % Lightweight terminal for interactive desktop use.

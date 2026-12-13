@@ -1,0 +1,16 @@
+data_dir: /var/lib/vector
+
+sources:
+  demo_logs:
+    type: file
+    include:
+      - /var/log/logent/*.log
+    read_from: beginning
+
+sinks:
+  console:
+    type: console
+    inputs:
+      - demo_logs
+    encoding:
+      codec: json

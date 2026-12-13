@@ -1,0 +1,45 @@
+name: "svc-gui"
+
+services:
+  gui:
+    container_name: svc-gui
+    hostname: svc-gui
+    image: "${GUI_IMAGE:-quay.io/labnow/gui-linux:latest}"
+    pull_policy: if_not_present
+    restart: unless-stopped
+    security_opt:
+      - seccomp=unconfined
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - SELKIES_ADDR=${SELKIES_ADDR:-0.0.0.0}
+      - SELKIES_PORT=${SELKIES_PORT:-8080}
+      - SELKIES_WAYLAND=false
+      - SELKIES_WM=true
+      - SELKIES_DESKTOP=${SELKIES_DESKTOP:-true}
+      - SELKIES_ENABLE_BASIC_AUTH=${SELKIES_ENABLE_BASIC_AUTH:-false}
+      - SELKIES_BASIC_AUTH_USER=${SELKIES_BASIC_AUTH_USER:-}
+      - SELKIES_BASIC_AUTH_PASSWORD=${SELKIES_BASIC_AUTH_PASSWORD:-}
+      - SELKIES_MODE=${SELKIES_MODE:-websockets}
+      - SELKIES_ENCODER=${SELKIES_ENCODER:-h264enc}
+      - SELKIES_ENABLE_RESIZE=${SELKIES_ENABLE_RESIZE:-true}
+      - SELKIES_STUN_HOST=${SELKIES_STUN_HOST:-stun.l.google.com}
+      - SELKIES_STUN_PORT=${SELKIES_STUN_PORT:-19302}
+      - SELKIES_TURN_HOST=${SELKIES_TURN_HOST:-}
+      - SELKIES_TURN_PORT=${SELKIES_TURN_PORT:-3478}
+      - SELKIES_TURN_PROTOCOL=${SELKIES_TURN_PROTOCOL:-udp}
+      - SELKIES_TURN_TLS=${SELKIES_TURN_TLS:-false}
+      - SELKIES_TURN_USERNAME=${SELKIES_TURN_USERNAME:-}
+      - SELKIES_TURN_PASSWORD=${SELKIES_TURN_PASSWORD:-}
+      - SELKIES_TURN_SHARED_SECRET=${SELKIES_TURN_SHARED_SECRET:-}
+      - SELKIES_VIDEO_BITRATE=10000
+      - SELKIES_RATE_CONTROL_MODE=cbr
+      - SELKIES_CONGESTION_CONTROL=true
+      - SELKIES_SCALING_DPI=144
+      - SELKIES_USE_CSS_SCALING=false
+    ports:
+      - "${GUI_PUBLISH_HOST:-127.0.0.1}:${GUI_PORT:-8080}:${SELKIES_PORT:-8080}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

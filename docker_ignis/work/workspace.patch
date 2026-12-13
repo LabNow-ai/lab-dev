@@ -2,12 +2,21 @@ diff --git a/apps/ignis-server/scripts/entrypoint.sh b/apps/ignis-server/scripts
 index fc14a76..09e7e8b 100644
 --- a/apps/ignis-server/scripts/entrypoint.sh
 +++ b/apps/ignis-server/scripts/entrypoint.sh
-@@ -65,3 +65,3 @@
+@@ -62,10 +62,10 @@ else
+ fi
+
+
 -OBSIDIAN_DIR="/app/obsidian-app"
-+OBSIDIAN_DIR="${OBSIDIAN_ASSETS_PATH:-/app/obsidian-app}"
- OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
++OBSIDIAN_DIR="${OBSIDIAN_ASSETS_PATH:-/opt/ignis/obsidian-app}"
+-OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
++OBSIDIAN_PIN="${OB_OBSIDIAN_PIN:?OB_OBSIDIAN_PIN is not set}"
  OBSIDIAN_STAMP="$OBSIDIAN_DIR/.obsidian-version"
-@@ -139,18 +139,16 @@ fi
+-ASAR="/app/node_modules/.bin/asar"
++ASAR="/opt/ignis/node_modules/.bin/asar"
+
+ # OBSIDIAN_VERSION may raise the pin, never lower it.
+ if [ -z "$OBSIDIAN_VERSION" ] || [ "$OBSIDIAN_VERSION" = "$OBSIDIAN_PIN" ]; then
+@@ -153,18 +153,16 @@ fi
 
 
  # Must run after the Obsidian install, which unpacks as root.
@@ -20,15 +29,23 @@ index fc14a76..09e7e8b 100644
 +chown -R "$PUID:$PGID" "$OBSIDIAN_DIR" "$DATA_ROOT" "$VAULT_ROOT"
 
  # Install obsidian-headless (ob CLI) if not already present.
- # Not included in the image for legal reasons - installed at runtime.
+-# Not included in the image for legal reasons - installed at runtime.
++# Installed during image build for air-gapped deployments.
  if ! command -v ob &>/dev/null; then
    echo "[ignis] Installing obsidian-headless..."
 
--  if npm install -g --prefix /usr/local obsidian-headless --silent 2>/dev/null; then
-+  if timeout --kill-after=5s 25s npm install -g --prefix /usr/local obsidian-headless; then
+   if npm install -g --prefix /usr/local obsidian-headless --silent 2>/dev/null; then
      OB_VERSION=$(ob --version 2>/dev/null)
 
      if [ -n "$OB_VERSION" ]; then
+@@ -180,4 +178,4 @@ else
+ fi
+
+ # Run as the determined user
+-exec gosu "$RUN_USER" node /app/apps/ignis-server/server/index.js
+\ No newline at end of file
++exec gosu "$RUN_USER" node /opt/ignis/apps/ignis-server/server/index.js
+\ No newline at end of file
 diff --git a/apps/ignis-server/server/index.js b/apps/ignis-server/server/index.js
 index cae6f6d..b628704 100644
 --- a/apps/ignis-server/server/index.js
@@ -38,7 +55,7 @@ index cae6f6d..b628704 100644
  app.use(express.static(config.obsidianAssetsPath));
 
 -const server = app.listen(config.port, async () => {
-+const server = app.listen(Number(config.port), "127.0.0.1", async () => {
++const server = app.listen(Number(config.port), "0.0.0.0", async () => {
    console.log(`[ignis] Server running on http://localhost:${config.port}`);
    console.log(`[ignis] Vault root: ${config.vaultRoot}`);
    console.log(`[ignis] Vaults: ${Object.keys(config.vaults).join(", ")}`);
@@ -514,6 +531,42 @@ index c75e9cb..1fa7b55 100644
          method: "POST",
          headers: { "Content-Type": "application/json" },
          body: JSON.stringify({
+diff --git a/build.js b/build.js
+--- a/build.js
++++ b/build.js
+@@ -15,7 +15,7 @@
+ // Compute version info once and share across per-package builds.
+ const { version: semver } = require("./package.json");
+-const build = process.env.IGNIS_BUILD || Date.now().toString(36).slice(-7);
++const build = process.env.OB_BUILD || Date.now().toString(36).slice(-7);
+ const version = `${semver}+${build}`;
+
+ const buildInfoPath = path.join(
+   __dirname,
+@@ -31,7 +31,7 @@
+ );
+
+ // Used by packages.
+-process.env.IGNIS_BUILD_RESOLVED = build;
++process.env.OB_BUILD_RESOLVED = build;
+
+ Promise.all([
+   // Build shim-loader.js (delegated to packages/shim)
+diff --git a/packages/shim/build.js b/packages/shim/build.js
+--- a/packages/shim/build.js
++++ b/packages/shim/build.js
+@@ -3,8 +3,8 @@
+ const path = require("path");
+
+ const { version: semver } = require("../../package.json");
+
+-// Root build.js sets IGNIS_BUILD_RESOLVED when it runs first; standalone invocation falls back to a dev stamp.
++// Root build.js sets OB_BUILD_RESOLVED when it runs first; standalone invocation falls back to a dev stamp.
+-const build = process.env.IGNIS_BUILD_RESOLVED || "dev";
++const build = process.env.OB_BUILD_RESOLVED || "dev";
+
+ module.exports = esbuild.build({
+   entryPoints: [path.join(__dirname, "src", "loader.js")],
 diff --git a/packages/ui/src/views/VaultManager.svelte b/packages/ui/src/views/VaultManager.svelte
 index 59c2048..0aab858 100644
 --- a/packages/ui/src/views/VaultManager.svelte

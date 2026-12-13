@@ -1,0 +1,20 @@
+name: "svc-logent"
+
+volumes:
+  vector-data:
+
+
+services:
+  logent:
+    container_name: svc-logent
+    hostname: svc-logent
+    image: "${LOGENT_IMAGE:-quay.io/labnow/logent:latest}"
+    pull_policy: if_not_present
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    command: ["vector", "--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./vector.yaml:/etc/vector/vector.yaml:ro
+      - ${LOG_DIR:-./logs}:/var/log/logent:ro
+      - vector-data:/var/lib/vector
