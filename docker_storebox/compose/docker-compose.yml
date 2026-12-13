@@ -1,0 +1,18 @@
+name: "svc-storebox"
+
+services:
+  storebox:
+    container_name: svc-storebox
+    hostname: svc-storebox
+    image: "${STOREBOX_IMAGE:-quay.io/labnow/storebox:latest}"
+    pull_policy: if_not_present
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ${STOREBOX_DATA_DIR:-./data}/alist:/opt/alist/data
+      - ${STOREBOX_DATA_DIR:-./data}/rclone:/root/.config/rclone
+      - ${WORKSPACE_DIR:-./workspace}:/root/workspace
+    ports:
+      - "${STOREBOX_PUBLISH_HOST:-127.0.0.1}:${ALIST_PORT:-5244}:5244"
+      - "${STOREBOX_PUBLISH_HOST:-127.0.0.1}:${RCLONE_RC_PORT:-5572}:5572"
