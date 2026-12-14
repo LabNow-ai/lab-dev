@@ -4,6 +4,10 @@ set -eu
 HERMES_HOME="${HERMES_HOME:-/root/.hermes}"
 mkdir -pv "$HERMES_HOME"
 
+startup_mode="${1:-all}"
+webapp_host="${HERMES_WEBAPP_HOST:-${HERMES_DASHBOARD_HOST:-0.0.0.0}}"
+webapp_port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
+
 # ── healthcheck ────────────────────────────────────────────────────────────────
 healthcheck() {
     port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
@@ -17,11 +21,13 @@ healthcheck() {
 
 # ── bootstrap ─────────────────────────────────────────────────────────────────
 bootstrap_lock_dir="$HERMES_HOME/.hermes-bootstrap.lock"
-bootstrap_marker="$HERMES_HOME/.hermes-bootstrap-v1.complete"
+bootstrap_marker="$HERMES_HOME/.hermes-bootstrap-v2.complete"
 
 seed_one() {
     local dest=$1 src=$2
-    [ ! -f "$HERMES_HOME/$dest" ] && [ -f "/opt/hermes/$src" ] && cp "/opt/hermes/$src" "$HERMES_HOME/$dest"
+    [ -f "$HERMES_HOME/$dest" ] && return 0
+    [ -f "/opt/hermes/$src" ] && cp "/opt/hermes/$src" "$HERMES_HOME/$dest"
+    return 0
 }
 
 run_bootstrap() {
@@ -36,6 +42,24 @@ run_bootstrap() {
 
     if [ -f "$HERMES_HOME/config.yaml" ]; then
         python3 -m scripts.docker_config_migrate || { echo "[start-hermes] config migration failed" >&2; return 1; }
+    fi
+
+    if [ "$startup_mode" = "all" ] || [ "$startup_mode" = "webapp" ] || [ "$startup_mode" = "dashboard" ]; then
+        if ! HERMES_HOME="$HERMES_HOME" HOME="$HERMES_HOME" python3 - "$webapp_host" "$webapp_port" <<'PY'
+import sys
+from hermes_cli.config import load_config, save_config
+
+config = load_config()
+webapp = config.get("webapp")
+webapp = dict(webapp) if isinstance(webapp, dict) else {}
+webapp.update(enabled=True, host=sys.argv[1], port=int(sys.argv[2]))
+config["webapp"] = webapp
+save_config(config)
+PY
+        then
+            echo "[start-hermes] Webapp config setup failed" >&2
+            return 1
+        fi
     fi
 
     if [ ! -f "$HERMES_HOME/auth.json" ] && [ -n "${HERMES_AUTH_JSON_BOOTSTRAP:-}" ]; then
@@ -100,8 +124,6 @@ fi
 export HOME="${HERMES_HOME}"
 cd "${HERMES_HOME}"
 
-webapp_host="${HERMES_WEBAPP_HOST:-${HERMES_DASHBOARD_HOST:-0.0.0.0}}"
-webapp_port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
 # ── dispatch ──────────────────────────────────────────────────────────────────
 case "${1:-all}" in
     healthcheck)

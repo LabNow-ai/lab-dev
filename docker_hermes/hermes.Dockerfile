@@ -54,8 +54,8 @@ RUN set -eux \
  && npx --yes "pnpm@${PNPM_VERSION}" install --frozen-lockfile --prod=false --prefer-offline \
  && npm install -g playwright && playwright install --with-deps chromium --only-shell \
  && npm cache clean --force \
- && (cd web    && npm run build) \
- && (cd ui-tui && npm run build) \
+ && (cd web    && NODE_OPTIONS=--max-old-space-size=1536 npm run build) \
+ && (cd ui-tui && NODE_OPTIONS=--max-old-space-size=1536 npm run build) \
  && mkdir -pv hermes_cli/tui_dist && cp ui-tui/dist/entry.js hermes_cli/tui_dist/ \
  ## ---------- Link hermes-agent itself (editable, no deps) + install-method stamp ----------
  && cd /opt/hermes \
