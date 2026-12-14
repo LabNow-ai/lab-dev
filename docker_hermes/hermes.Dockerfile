@@ -59,7 +59,7 @@ RUN set -eux \
  && mkdir -pv hermes_cli/tui_dist && cp ui-tui/dist/entry.js hermes_cli/tui_dist/ \
  ## ---------- Link hermes-agent itself (editable, no deps) + install-method stamp ----------
  && cd /opt/hermes \
- && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" \
+ && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" 'uvicorn[standard]' \
  && mkdir -pv /opt/hermes/bin \
  && ln -sf /opt/hermes/docker/hermes-exec-shim.sh /opt/hermes/bin/hermes \
  && chmod 0755 /opt/hermes/bin/hermes \
@@ -86,7 +86,7 @@ RUN set -eux && cd /opt/hermes \
  && . /opt/utils/script-utils.sh && install_apt /opt/hermes/install_list_hermes.apt \
  && uv pip install ./vendor/*.whl && rm -rf ./vendor \
  && uv pip install dotenv rich psutil \
- && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" \
+ && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" 'uvicorn[standard]' \
  && rm -rf /opt/hermes/bin \
  && ln -sf /opt/hermes/start-hermes.sh /opt/conda/bin/hermes /usr/local/bin/ \
  && . /opt/utils/script-setup-sys.sh && setup_supervisord \
@@ -98,8 +98,8 @@ RUN set -eux && cd /opt/hermes \
 # Data persistence is owned by the runtime orchestrator.
 # Compose and external workspace wrappers must provide the explicit `${HERMES_HOME}` mount.
 
-# Standalone containers keep the historical gateway+dashboard behavior.
-# The labnow-open wrapper calls start-hermes.sh with explicit gateway/dashboard modes and therefore does not use this CMD.
+# Standalone containers run the gateway and Webapp.
+# The labnow-open wrapper calls start-hermes.sh with explicit gateway/webapp modes and therefore does not use this CMD.
 WORKDIR /root/.hermes
 CMD ["start-hermes.sh", "all"]
 EXPOSE 9119

@@ -6,15 +6,11 @@ mkdir -pv "$HERMES_HOME"
 
 # ── healthcheck ────────────────────────────────────────────────────────────────
 healthcheck() {
-    port="${HERMES_DASHBOARD_PORT:-9119}"
-    case "${HERMES_DASHBOARD:-true}" in
-        0|false|FALSE|False|no|NO|No) ;;
-        *)
-            if curl -fsS --max-time 3 "http://127.0.0.1:${port}/api/status" >/dev/null 2>&1; then
-                exit 0
-            fi
-            ;;
-    esac
+    port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
+    if curl -fsS --max-time 3 "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+        exit 0
+    fi
+    pgrep -f '[h]ermes webapp' >/dev/null 2>&1 && exit 0
     pgrep -f '[h]ermes gateway' >/dev/null 2>&1 && exit 0
     exit 1
 }
@@ -104,29 +100,8 @@ fi
 export HOME="${HERMES_HOME}"
 cd "${HERMES_HOME}"
 
-# ── auth configuration ─────────────────────────────────────────────────────────
-# Mirrors OpenCLaw's OPENCLAW_USE_TRUSTED_PROXY_AUTH pattern:
-#   - If HERMES_DASHBOARD_USE_TRUSTED_PROXY_AUTH is "true", configure trusted-proxy
-#     mode so the dashboard reads user identity from oauth2-proxy injected headers.
-#   - Otherwise, use simple basic auth with hermes/hermes defaults.
-configure_auth() {
-    use_trusted_proxy="${HERMES_DASHBOARD_USE_TRUSTED_PROXY_AUTH:-false}"
-
-    if [ "$use_trusted_proxy" = "true" ]; then
-        echo "[start-hermes] Auth mode: trusted-proxy (oauth2-proxy header injection)"
-        export HERMES_DASHBOARD_AUTH_MODE="trusted-proxy"
-        export HERMES_DASHBOARD_TRUSTED_PROXY_USER_HEADER="${HERMES_DASHBOARD_TRUSTED_PROXY_USER_HEADER:-x-auth-request-user}"
-        export dash_host="${HERMES_DASHBOARD_HOST:-0.0.0.0}"
-    else
-        echo "[start-hermes] Auth mode: basic (username/password)"
-        export HERMES_DASHBOARD_BASIC_AUTH_USERNAME="${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:-hermes}"
-        export HERMES_DASHBOARD_BASIC_AUTH_PASSWORD="${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:-hermes}"
-        export dash_host="${HERMES_DASHBOARD_HOST:-127.0.0.1}"
-    fi
-    export dash_port="${HERMES_DASHBOARD_PORT:-9119}"
-}
-
-configure_auth
+webapp_host="${HERMES_WEBAPP_HOST:-${HERMES_DASHBOARD_HOST:-0.0.0.0}}"
+webapp_port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
 # ── dispatch ──────────────────────────────────────────────────────────────────
 case "${1:-all}" in
     healthcheck)
@@ -141,10 +116,14 @@ case "${1:-all}" in
         [ $# -eq 0 ] && set -- run --replace
         exec hermes gateway "$@"
         ;;
-    dashboard)
+    webapp|dashboard)
+        mode="$1"
         shift
-        [ $# -eq 0 ] && set -- --host "$dash_host" --port "$dash_port" --no-open
-        exec hermes dashboard "$@"
+        if [ "$mode" = "dashboard" ]; then
+            echo "[start-hermes] 'dashboard' is deprecated; starting the Hermes Webapp instead." >&2
+        fi
+        [ $# -eq 0 ] && set -- --host "$webapp_host" --port "$webapp_port"
+        exec hermes webapp "$@"
         ;;
     *)
         if command -v "$1" >/dev/null 2>&1; then

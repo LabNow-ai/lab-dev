@@ -1,23 +1,17 @@
 # Hermes Agent
 
-This directory builds and runs a container image for [Hermes Agent](https://github.com/NousResearch/hermes-agent). The image is built from the upstream repository's `main` branch by default and includes its Python runtime, locked Python dependencies, dashboard and TUI frontends, and browser tooling.
+This directory builds and runs a container image for [Hermes Agent](https://github.com/NousResearch/hermes-agent). The image is built from the upstream repository's `main` branch by default and includes its Python runtime, locked Python dependencies, Webapp and TUI frontends, and browser tooling.
 
 ## Ports and environment
 
-The container exposes the Hermes Dashboard on port `9119`:
+The container exposes the Hermes Webapp on port `9119`. The legacy Hermes Dashboard is deprecated; use the gateway's Webapp (`hermes webapp`) or Hermes Desktop instead.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `HERMES_DASHBOARD` | Start the Dashboard in `all` mode | `true` |
-| `HERMES_DASHBOARD_HOST` | Dashboard bind address | `0.0.0.0` |
-| `HERMES_DASHBOARD_PUBLISH_HOST` | Host address published by Compose | `127.0.0.1` |
-| `HERMES_DASHBOARD_PORT` | Dashboard port | `9119` |
-| `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` | Basic-auth username | `hermes` |
-| `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` | Recommended password hash | Empty |
-| `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` | Plaintext password fallback | `hermes` |
-| `HERMES_DASHBOARD_BASIC_AUTH_SECRET` | Optional session-signing secret | Empty |
+| `HERMES_WEBAPP_HOST` | Webapp bind address | `0.0.0.0` |
+| `HERMES_WEBAPP_PORT` | Webapp port | `9119` |
 
-Trusted-proxy authentication is available through `HERMES_DASHBOARD_USE_TRUSTED_PROXY_AUTH`. Review `demo/.env.example` and change its development credentials before exposing the Dashboard beyond localhost.
+`start-hermes.sh dashboard` remains as a compatibility alias and starts `hermes webapp`. Existing `HERMES_DASHBOARD_HOST` and `HERMES_DASHBOARD_PORT` values are accepted as fallbacks; legacy Dashboard authentication settings are not used by the Webapp. Protect published Webapp ports with the gateway's supported authentication or a trusted reverse proxy; do not rely on the old Dashboard credentials.
 
 ## Persistent data
 
@@ -32,7 +26,7 @@ source ./tool.sh
 build_image_no_tag hermes local docker_hermes/hermes.Dockerfile
 ```
 
-This produces `quay.io/labnow/hermes:local`; it does not push the image. The Dockerfile checks out upstream `main` by default. It requires Python 3.14, installs the selected runtime extras from upstream's `uv.lock`, and uses the upstream frontend build scripts.
+This produces `quay.io/labnow/hermes:local`; it does not push the image. The Dockerfile checks out upstream `main` by default. It requires Python 3.14, installs the selected runtime extras and `uvicorn[standard]`, and builds the Webapp and TUI frontends during the image build.
 
 For a reproducible build, pass a full upstream commit SHA and use a tag that identifies it:
 
@@ -44,44 +38,43 @@ build_image_no_tag hermes src-<12-hex-sha> docker_hermes/hermes.Dockerfile \
 
 The resolved commit and source URL are recorded under `/opt/hermes/.labnow-source-*` in the image. A moving branch such as `main` tracks upstream changes and is not itself a reproducible source reference.
 
-The upstream Dashboard starts its prebuilt TUI bundle with Node.js for embedded chat sessions. The image uses the same internal Node.js base in both build and runtime stages, so Node is available without downloading it when a user opens Chat.
+The Webapp uses the prebuilt frontends from the image and does not need a separate build step at container startup. The image uses the same internal Node.js base in both build and runtime stages, so Node is available for embedded chat sessions.
 
 ## Run with Docker Compose
 
 1. Create a local environment file:
 
    ```bash
-   cp docker_hermes/demo/.env.example docker_hermes/demo/.env
+   cp docker_hermes/compose/.env.example docker_hermes/compose/.env
    ```
 
-2. Confirm `HERMES_IMAGE=quay.io/labnow/hermes:local` matches the image you built. Set the desired model-provider credentials in the file.
+2. Set `HERMES_IMAGE=quay.io/labnow/hermes:local` and the desired model-provider credentials in that file.
 
 3. Start the service:
 
    ```bash
-   docker compose --env-file docker_hermes/demo/.env \
-     -f docker_hermes/demo/docker-compose.yml up -d
+   docker compose --env-file docker_hermes/compose/.env \
+     -f docker_hermes/compose/docker-compose.hermes.yml up -d
    ```
 
-The sample Compose service uses `pull_policy: never`; it runs a local image and does not pull a remote `latest` tag. Its default host binding is localhost.
+The Compose service uses the local image name configured in `.env`. Its Webapp is published on port `9119` by default.
 
 ## Container modes
 
 `start-hermes.sh` supports the following modes; the image defaults to `all`:
 
 - `gateway`: Run the Hermes Gateway in the foreground.
-- `dashboard`: Run the Dashboard in the foreground.
-- `all`: Run the Gateway and Dashboard under Supervisor.
+- `webapp`: Run `hermes webapp` in the foreground.
+- `dashboard`: Compatibility alias for `webapp`.
+- `all`: Run the Gateway and Webapp under Supervisor.
 
-## Dashboard authentication and model providers
-
-Open `http://localhost:9119` to access the Dashboard. The sample environment uses username `hermes` and password `hermes`. Generate a replacement password hash inside the container with:
+If upgrading existing gateway configuration, review the migration preview suggested by Hermes:
 
 ```bash
-python -c "from plugins.dashboard_auth.basic import hash_password; print(hash_password('your-password'))"
+hermes gateway migrate --backends --apply --dry-run
 ```
 
-Configure at least one supported model provider in `docker_hermes/demo/.env`, for example:
+Open `http://localhost:9119` to access the Webapp. Configure at least one supported model provider in `docker_hermes/compose/.env`, for example:
 
 ```dotenv
 OPENAI_API_KEY=your-key
@@ -99,6 +92,5 @@ docker run -d \
   --hostname svc-hermes \
   -p 9119:9119 \
   -v /path/to/your/data:/root/.hermes \
-  -e HERMES_DASHBOARD=true \
   quay.io/labnow/hermes:local
 ```
