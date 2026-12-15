@@ -31,7 +31,8 @@ RUN set -eux \
  && git remote add origin "$HERMES_SOURCE_REPOSITORY" \
  && git fetch --depth 1 origin "$HERMES_SOURCE_COMMIT" \
  && git checkout --detach FETCH_HEAD \
- && chmod +x /opt/utils/*.sh && mv /opt/utils/*hermes*.sh /opt/utils/install_list_hermes.apt /opt/utils/supervisord.conf /opt/hermes/ \
+ && chmod +x /opt/utils/*.sh \
+ && mv /opt/utils/*hermes*.sh /opt/utils/hermes-noauth.py /opt/utils/install_list_hermes.apt /opt/utils/supervisord.conf /opt/hermes/ \
  ## ---------- hack python-olm for building compatible wheels ----------
  && mkdir -pv /opt/hermes/vendor \
  && mkdir -pv /tmp/olm && cd /tmp/olm \

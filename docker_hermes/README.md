@@ -10,8 +10,11 @@ The container exposes the Hermes Webapp on port `9119`. The legacy Hermes Dashbo
 |---|---|---|
 | `HERMES_WEBAPP_HOST` | Webapp bind address | `0.0.0.0` |
 | `HERMES_WEBAPP_PORT` | Webapp port | `9119` |
+| `HERMES_DISABLE_AUTH` | Launch Webapp through `hermes-noauth.py` to disable auth gates (including for `0.0.0.0` binds). Set to `0` to use stock upstream auth | `1` |
 
-`start-hermes.sh dashboard` remains as a compatibility alias and starts `hermes webapp`. Existing `HERMES_DASHBOARD_HOST` and `HERMES_DASHBOARD_PORT` values are accepted as fallbacks; legacy Dashboard authentication settings are not used by the Webapp. Protect published Webapp ports with the gateway's supported authentication or a trusted reverse proxy; do not rely on the old Dashboard credentials.
+`start-hermes.sh dashboard` remains as a compatibility alias and starts `hermes webapp`. Existing `HERMES_DASHBOARD_HOST` and `HERMES_DASHBOARD_PORT` values are accepted as fallbacks; legacy Dashboard authentication settings are not used by the Webapp.
+
+`hermes-noauth.py` is a startup wrapper kept outside the Hermes package tree (so upstream `hermes update` does not overwrite or stash it). It monkeypatches `should_require_auth`, `should_require_dashboard_auth`, `public_hosts_engage_gate`, and the local/WebSocket allow checks before invoking `hermes_cli.main`. Because it disables authentication, anyone who can reach port `9119` has full Webapp access: only publish the port on trusted networks, or set `HERMES_DISABLE_AUTH=0` and use upstream authentication or a reverse proxy.
 
 ## Persistent data
 

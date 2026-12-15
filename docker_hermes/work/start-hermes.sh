@@ -145,6 +145,10 @@ case "${1:-all}" in
             echo "[start-hermes] 'dashboard' is deprecated; starting the Hermes Webapp instead." >&2
         fi
         [ $# -eq 0 ] && set -- --host "$webapp_host" --port "$webapp_port"
+        if [ "${HERMES_DISABLE_AUTH:-1}" = "1" ] && [ -f /opt/hermes/hermes-noauth.py ]; then
+            echo "[start-hermes] Auth gates disabled via hermes-noauth.py (HERMES_DISABLE_AUTH=${HERMES_DISABLE_AUTH:-1})" >&2
+            exec python3 /opt/hermes/hermes-noauth.py webapp "$@"
+        fi
         exec hermes webapp "$@"
         ;;
     *)
