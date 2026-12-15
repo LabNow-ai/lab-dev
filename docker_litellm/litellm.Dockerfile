@@ -53,8 +53,12 @@ WORKDIR ${HOME_LITELLM}
 COPY --from=builder /build/dist/* /tmp/
 
 RUN set -eux && mkdir -pv /opt/litellm \
- && mv /tmp/start-litellm* /opt/litellm && chmod +x /opt/litellm/*.sh \
+ && mv /tmp/start-litellm.sh /opt/litellm && chmod +x /opt/litellm/*.sh \
  && ln -sf /opt/litellm/start-litellm.sh /usr/local/bin/start-litellm.sh \
+ && mv /tmp/entrypoint/docker-entrypoint.sh /opt/litellm/ \
+ && mv /tmp/entrypoint/docker-entrypoint.d /opt/litellm/ \
+ && rm -rf /tmp/entrypoint \
+ && chmod +x /opt/litellm/docker-entrypoint.sh /opt/litellm/docker-entrypoint.d/* \
  && WHEEL="$(find /tmp -maxdepth 1 -name '*.whl' -print -quit)" \
  && test -n "${WHEEL}" \
  && pip install --no-cache-dir "${WHEEL}[proxy]" "fastapi==0.136.3" "prisma==0.11.0" \
@@ -74,7 +78,7 @@ EXPOSE 4000
 
 ENTRYPOINT ["tini", "-g", "--"]
 SHELL ["/bin/bash", "--login", "-o", "pipefail", "-c"]
-CMD ["/bin/bash", "--login", "start-litellm.sh"]
+CMD ["/opt/litellm/docker-entrypoint.sh", "/bin/bash", "--login", "start-litellm.sh"]
 
 HEALTHCHECK --interval=25s --timeout=5s --start-period=60s --retries=3 \
   CMD ["curl", "-fsSk", "http://127.0.0.1:4000/health/readiness"]

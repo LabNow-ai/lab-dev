@@ -26,7 +26,7 @@ PROFILE_ENV=litellm-dev-a docker compose --env-file .env -f docker-compose.litel
 PROFILE_ENV=litellm-dev-b docker compose --env-file .env -f docker-compose.litellm.yml --profile single up -d
 ```
 
-数据库迁移已内嵌至容器入口 `work/start-litellm.sh` 的 bootstrap 阶段：主副本 `litellm-1` 启动时会自动在 PostgreSQL advisory lock 保护下执行 Prisma schema migration，无需单独管理迁移容器。
+数据库迁移已内嵌至容器入口 `work/entrypoint/docker-entrypoint.sh`（镜像内位于 `/opt/litellm/`）的启动脚本阶段：`/opt/litellm/docker-entrypoint.d/` 下的脚本按文件名排序执行（`.envsh` 以 source 方式加载、`.sh` 与 `.py` 直接运行）。其中 `10-setup-env.envsh` 准备环境与 Secret，`20-default-config.sh` 生成缺省配置，`start-litellm-migration-locked.py` 作为 bootstrap 钩子执行迁移：主副本 `litellm-1` 启动时会自动在 PostgreSQL advisory lock 保护下执行 Prisma schema migration，无需单独管理迁移容器。
 双副本模式（`ha` profile）下，`litellm-2` 会自动等待 `litellm-1` 完成迁移并达到 healthy 状态后再启动。若需单独验证迁移过程，亦可执行 `./scripts/run-migration.sh`。
 
 默认端口只发布在 `127.0.0.1`：副本 1 为 `4000`，副本 2 为 `4001`。PostgreSQL 与 Redis 不发布宿主机端口。
@@ -35,7 +35,7 @@ PROFILE_ENV=litellm-dev-b docker compose --env-file .env -f docker-compose.litel
 
 `config.yaml` 从运行时环境读取管理面 `LITELLM_MASTER_KEY`、`DATABASE_URL` 与 Redis 凭据。
 Compose 不把管理密钥、数据库密码或含密码的连接串写入服务 `environment`：
-它将 `LITELLM_MASTER_KEY`、`POSTGRES_PASSWORD` 和 `REDIS_PASSWORD` 交给 Docker Secret；PostgreSQL 使用官方 `POSTGRES_PASSWORD_FILE`，LiteLLM 的 `start-litellm.sh` 在最终 `exec` 前读取 Secret 文件、构造 `DATABASE_URL` 并立即转交 LiteLLM。
+它将 `LITELLM_MASTER_KEY`、`POSTGRES_PASSWORD` 和 `REDIS_PASSWORD` 交给 Docker Secret；PostgreSQL 使用官方 `POSTGRES_PASSWORD_FILE`，LiteLLM 的入口启动脚本（`work/entrypoint/docker-entrypoint.d/10-setup-env.envsh`）在最终 `exec` 前读取 Secret 文件、构造 `DATABASE_URL` 并立即转交 LiteLLM。
 管理面 key 仅用于 `/user/new`、`/credentials`、`/model/new`、`/key/generate`、`/key/block` 和 `/key/delete` 等管理接口；数据面虚拟 key 应为短期、模型白名单、TTL、预算、RPM、TPM 与 `llm_api` 路由限制的独立 key。
 双副本基线启用 `enable_redis_auth_cache`，并将 `user_api_key_cache_ttl` 设为 1 秒，以使撤销在 30 秒内经共享 Redis 重新校验。
 
