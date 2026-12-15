@@ -57,9 +57,9 @@ build_image_no_tag ignis local docker_ignis/ignis.Dockerfile
 
 ### Start with Docker Compose
 
-1. Navigate to the demo directory:
+1. Navigate to the compose directory:
    ```bash
-   cd docker_ignis/demo
+   cd docker_ignis/compose
    ```
 
 2. Launch the container:

@@ -82,7 +82,7 @@ Redis 恢复后，LiteLLM 的认证缓存 circuit breaker 需要经过 `REDIS_CI
 
 ## 常见问题
 
-- `LITELLM_MASTER_KEY` 或数据库密码缺失：先检查被忽略的 `demo/.env`，不要将其内容贴出。
+- `LITELLM_MASTER_KEY` 或数据库密码缺失：先检查被忽略的 `compose/.env`，不要将其内容贴出。
 - readiness 未连接数据库：查看 `docker compose ... logs postgres litellm-1`，并保留卷以便排查迁移。
 - Redis 探针失败：先确认 `redis` health 与密码一致，再做双副本撤销验证。
 - 上游调用：仅在 `.env` 中提供专用、低权限、可轮换的测试 key。
