@@ -10,9 +10,9 @@ The container exposes the Hermes Webapp on port `9119`. The legacy Hermes Dashbo
 |---|---|---|
 | `HERMES_WEBAPP_HOST` | Webapp bind address | `0.0.0.0` |
 | `HERMES_WEBAPP_PORT` | Webapp port | `9119` |
-| `HERMES_DISABLE_AUTH` | Launch Webapp through `hermes-noauth.py` to disable auth gates (including for `0.0.0.0` binds). Set to `0` to use stock upstream auth | `1` |
+| `HERMES_DISABLE_AUTH` | Start the gateway through `hermes-noauth.py` to disable auth gates (including for `0.0.0.0` binds). Set to `0` to use stock upstream auth | `1` |
 
-`start-hermes.sh dashboard` remains as a compatibility alias and starts `hermes webapp`. Existing `HERMES_DASHBOARD_HOST` and `HERMES_DASHBOARD_PORT` values are accepted as fallbacks; legacy Dashboard authentication settings are not used by the Webapp.
+The Webapp is served by the Hermes Gateway on its own listener (`webapp.enabled`, `webapp.host`, and `webapp.port` in `config.yaml`). `start-hermes.sh` writes those settings from the environment on every start. `start-hermes.sh webapp` (and the deprecated `dashboard` alias) runs that gateway in the foreground with the Webapp enabled; `--host` and `--port` are accepted for compatibility. Existing `HERMES_DASHBOARD_HOST` and `HERMES_DASHBOARD_PORT` values are accepted as fallbacks; legacy Dashboard authentication settings are not used by the Webapp.
 
 `hermes-noauth.py` is a startup wrapper kept outside the Hermes package tree (so upstream `hermes update` does not overwrite or stash it). It monkeypatches `should_require_auth`, `should_require_dashboard_auth`, `public_hosts_engage_gate`, and the local/WebSocket allow checks before invoking `hermes_cli.main`. Because it disables authentication, anyone who can reach port `9119` has full Webapp access: only publish the port on trusted networks, or set `HERMES_DISABLE_AUTH=0` and use upstream authentication or a reverse proxy.
 
@@ -29,7 +29,7 @@ source ./tool.sh
 build_image_no_tag hermes local docker_hermes/hermes.Dockerfile
 ```
 
-This produces `quay.io/labnow/hermes:local`; it does not push the image. The Dockerfile checks out upstream `main` by default. It requires Python 3.14, installs the selected runtime extras and `uvicorn[standard]`, and builds the Webapp and TUI frontends during the image build.
+This produces `quay.io/labnow/hermes:local`; it does not push the image. The Dockerfile checks out upstream `main` by default. It installs the selected runtime extras, the explicit Python 3.13-compatible packages from `work/install_list_hermes.pip`, and builds the Dashboard, TUI, and Webapp renderer frontends during the image build.
 
 For a reproducible build, pass a full upstream commit SHA and use a tag that identifies it:
 
@@ -41,7 +41,7 @@ build_image_no_tag hermes src-<12-hex-sha> docker_hermes/hermes.Dockerfile \
 
 The resolved commit and source URL are recorded under `/opt/hermes/.labnow-source-*` in the image. A moving branch such as `main` tracks upstream changes and is not itself a reproducible source reference.
 
-The Webapp uses the prebuilt frontends from the image and does not need a separate build step at container startup. The image uses the same internal Node.js base in both build and runtime stages, so Node is available for embedded chat sessions.
+The Webapp renderer (`apps/desktop/dist-webapp`) is built into the image and referenced through `HERMES_WEBAPP_DIST`, so it does not need a separate renderer build step (or PM toolchain download) at container startup. The image uses the same internal Node.js base in both build and runtime stages, so Node is available for embedded chat sessions.
 
 ## Run with Docker Compose
 
@@ -64,12 +64,12 @@ The Compose service uses the local image name configured in `.env`. Its Webapp i
 
 ## Container modes
 
-`start-hermes.sh` supports the following modes; the image defaults to `all`:
+`start-hermes.sh` supports the following modes. The image's default command calls it with no arguments (`gateway` mode).
 
-- `gateway`: Run the Hermes Gateway in the foreground.
-- `webapp`: Run `hermes webapp` in the foreground.
+- `gateway` (default with no arguments): Run the Hermes Gateway in the foreground; it also serves the Webapp.
+- `webapp`: Run the Hermes Gateway in the foreground with the Webapp enabled.
 - `dashboard`: Compatibility alias for `webapp`.
-- `all`: Run the Gateway and Webapp under Supervisor.
+- `all`: Compatibility alias for `gateway`.
 
 If upgrading existing gateway configuration, review the migration preview suggested by Hermes:
 

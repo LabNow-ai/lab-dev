@@ -30,4 +30,4 @@ services:
         max-file: "3"
     # Keep standalone Compose behavior explicit even if the image CMD changes.
     # command: ["tail", "-f", "/dev/null"]
-    command: ["start-hermes.sh", "all"]
+    command: ["start-hermes.sh"]

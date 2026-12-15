@@ -4,18 +4,15 @@ set -eu
 HERMES_HOME="${HERMES_HOME:-/root/.hermes}"
 mkdir -pv "$HERMES_HOME"
 
-startup_mode="${1:-all}"
 webapp_host="${HERMES_WEBAPP_HOST:-${HERMES_DASHBOARD_HOST:-0.0.0.0}}"
 webapp_port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
 
 # ── healthcheck ────────────────────────────────────────────────────────────────
 healthcheck() {
     port="${HERMES_WEBAPP_PORT:-${HERMES_DASHBOARD_PORT:-9119}}"
-    if curl -fsS --max-time 3 "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+    if curl -sS --max-time 3 -o /dev/null "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
         exit 0
     fi
-    pgrep -f '[h]ermes webapp' >/dev/null 2>&1 && exit 0
-    pgrep -f '[h]ermes gateway' >/dev/null 2>&1 && exit 0
     exit 1
 }
 
@@ -42,24 +39,6 @@ run_bootstrap() {
 
     if [ -f "$HERMES_HOME/config.yaml" ]; then
         python3 -m scripts.docker_config_migrate || { echo "[start-hermes] config migration failed" >&2; return 1; }
-    fi
-
-    if [ "$startup_mode" = "all" ] || [ "$startup_mode" = "webapp" ] || [ "$startup_mode" = "dashboard" ]; then
-        if ! HERMES_HOME="$HERMES_HOME" HOME="$HERMES_HOME" python3 - "$webapp_host" "$webapp_port" <<'PY'
-import sys
-from hermes_cli.config import load_config, save_config
-
-config = load_config()
-webapp = config.get("webapp")
-webapp = dict(webapp) if isinstance(webapp, dict) else {}
-webapp.update(enabled=True, host=sys.argv[1], port=int(sys.argv[2]))
-config["webapp"] = webapp
-save_config(config)
-PY
-        then
-            echo "[start-hermes] Webapp config setup failed" >&2
-            return 1
-        fi
     fi
 
     if [ ! -f "$HERMES_HOME/auth.json" ] && [ -n "${HERMES_AUTH_JSON_BOOTSTRAP:-}" ]; then
@@ -93,6 +72,35 @@ while [ ! -f "$bootstrap_marker" ]; do
     sleep 0.1
 done
 
+# ── webapp configuration ──────────────────────────────────────────────────────
+# The gateway reads `webapp.*` only when it starts, so apply the container's
+# current listener settings on every start rather than only during first-boot
+# bootstrap (where an old bootstrap marker would pin stale values).
+configure_webapp() {
+    local host=$1 port=$2
+    if ! HERMES_HOME="$HERMES_HOME" HOME="$HERMES_HOME" python3 - "$host" "$port" <<'PY'
+import sys
+
+from hermes_cli.config import load_config, save_config
+
+host = sys.argv[1]
+port = int(sys.argv[2])
+config = load_config()
+webapp = config.get("webapp")
+webapp = dict(webapp) if isinstance(webapp, dict) else {}
+if webapp.get("enabled") is True and webapp.get("host") == host and webapp.get("port") == port:
+    raise SystemExit(0)
+webapp.update(enabled=True, host=host, port=port)
+config["webapp"] = webapp
+save_config(config)
+print(f"[start-hermes] Enabled Webapp listener on {host}:{port}", file=sys.stderr)
+PY
+    then
+        echo "[start-hermes] Webapp config setup failed" >&2
+        return 1
+    fi
+}
+
 # ── path detection ────────────────────────────────────────────────────────────
 detect_hermes_path() {
     python3 - "$1" <<'PY' 2>/dev/null || true
@@ -113,6 +121,9 @@ fi
 if [ -z "${HERMES_TUI_DIR:-}" ] || [ ! -d "${HERMES_TUI_DIR:-}" ]; then
     d=$(detect_hermes_path tui_dist); [ -n "$d" ] && export HERMES_TUI_DIR="$d"
 fi
+if [ -z "${HERMES_WEBAPP_DIST:-}" ] && [ -d /opt/hermes/apps/desktop/dist-webapp ]; then
+    export HERMES_WEBAPP_DIST=/opt/hermes/apps/desktop/dist-webapp
+fi
 if [ -z "${AGENT_BROWSER_EXECUTABLE_PATH:-}" ] && [ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d "$PLAYWRIGHT_BROWSERS_PATH" ]; then
     browser_bin=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f -executable \( -name 'chrome' -o -name 'chromium' -o -name 'chrome-headless-shell' -o -name 'headless_shell' -o -name 'chromium-browser' \) 2>/dev/null | head -n 1)
     if [ -n "$browser_bin" ]; then
@@ -125,31 +136,76 @@ export HOME="${HERMES_HOME}"
 cd "${HERMES_HOME}"
 
 # ── dispatch ──────────────────────────────────────────────────────────────────
-case "${1:-all}" in
+exec_gateway() {
+    if [ "${HERMES_DISABLE_AUTH:-1}" = "1" ] && [ -f /opt/hermes/hermes-noauth.py ]; then
+        echo "[start-hermes] Auth gates disabled via hermes-noauth.py (HERMES_DISABLE_AUTH=${HERMES_DISABLE_AUTH:-1})" >&2
+        exec python3 /opt/hermes/hermes-noauth.py gateway "$@"
+    fi
+    exec hermes gateway "$@"
+}
+
+run_gateway_foreground() {
+    configure_webapp "$webapp_host" "$webapp_port"
+    exec_gateway run --replace
+}
+
+startup_mode="${1:-gateway}"
+case "$startup_mode" in
     healthcheck)
         healthcheck
         ;;
     all)
-        echo "[start-hermes] Starting supervisord..."
-        exec supervisord -c /etc/supervisord/supervisord.conf
+        run_gateway_foreground
         ;;
     gateway)
-        shift
+        if [ $# -gt 0 ]; then
+            shift
+        fi
         [ $# -eq 0 ] && set -- run --replace
+        if [ "$1" = "run" ]; then
+            configure_webapp "$webapp_host" "$webapp_port"
+            exec_gateway "$@"
+        fi
         exec hermes gateway "$@"
         ;;
     webapp|dashboard)
-        mode="$1"
+        mode="$startup_mode"
         shift
         if [ "$mode" = "dashboard" ]; then
             echo "[start-hermes] 'dashboard' is deprecated; starting the Hermes Webapp instead." >&2
         fi
-        [ $# -eq 0 ] && set -- --host "$webapp_host" --port "$webapp_port"
-        if [ "${HERMES_DISABLE_AUTH:-1}" = "1" ] && [ -f /opt/hermes/hermes-noauth.py ]; then
-            echo "[start-hermes] Auth gates disabled via hermes-noauth.py (HERMES_DISABLE_AUTH=${HERMES_DISABLE_AUTH:-1})" >&2
-            exec python3 /opt/hermes/hermes-noauth.py webapp "$@"
-        fi
-        exec hermes webapp "$@"
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                --host)
+                    [ $# -ge 2 ] || { echo "[start-hermes] --host requires a value" >&2; exit 2; }
+                    webapp_host="$2"
+                    shift 2
+                    ;;
+                --host=*)
+                    webapp_host="${1#*=}"
+                    shift
+                    ;;
+                --port)
+                    [ $# -ge 2 ] || { echo "[start-hermes] --port requires a value" >&2; exit 2; }
+                    webapp_port="$2"
+                    shift 2
+                    ;;
+                --port=*)
+                    webapp_port="${1#*=}"
+                    shift
+                    ;;
+                --no-open|--skip-build|--force-build|--build-only)
+                    # `hermes webapp` CLI flags with no meaning for a foreground server.
+                    shift
+                    ;;
+                *)
+                    echo "[start-hermes] Ignoring unsupported webapp option: $1" >&2
+                    shift
+                    ;;
+            esac
+        done
+        echo "[start-hermes] Starting Hermes Webapp on ${webapp_host}:${webapp_port} through the gateway..." >&2
+        run_gateway_foreground
         ;;
     *)
         if command -v "$1" >/dev/null 2>&1; then
