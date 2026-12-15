@@ -1,7 +1,7 @@
 # Distributed under the terms of the Modified BSD License.
 
 ARG BASE_NAMESPACE
-ARG BASE_IMG="atom"
+ARG BASE_IMG="node"
 
 FROM ${BASE_NAMESPACE:+$BASE_NAMESPACE/}${BASE_IMG}
 
@@ -11,17 +11,15 @@ COPY work /opt/utils
 
 ENV APPEND_PRESET_BUILT_IN_PLUGINS="@nocobase-plugin/casdoor,@nocobase-plugin/datasource-postgres"
 
-RUN set -eux \
+RUN set -eux && cd /opt \
  && apt-get -qq update -yq --fix-missing && apt-get -qq install -yq --no-install-recommends \
       curl git jq htop \
       libaio1t64 libgssapi-krb5-2 libfreetype6 fontconfig fonts-liberation fonts-noto-cjk \
  ## ----------------------------- Install postgresql client
  && source /opt/utils/script-setup-db-clients.sh && setup_postgresql_client 18 \
  ## ----------------------------- Install dependencies and build
- && source /opt/utils/script-setup-core.sh && setup_node_base 22 \
  && npm install -g yarn @nocobase/cli \
- && source /opt/utils/script-setup-nocobase.sh \
- && cd /opt && setup_nocobase_create_app \
+ && source /opt/utils/script-setup-nocobase.sh && setup_nocobase_create_app \
  && mv /opt/utils/docker-entrypoint.sh /opt/nocobase/ \
  && chmod +x /opt/nocobase/*.sh \
  && ls -alh \

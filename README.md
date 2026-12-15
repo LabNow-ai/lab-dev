@@ -40,6 +40,6 @@ Below is the directory map of all specialized modules maintained in this reposit
 
 ## 🛠️ Development Quickstart
 
-To run the unified **`developer`** container workspace with mounted directories, refer to the `demo` folders in each module.
+To run the unified **`developer`** container workspace with mounted directories, refer to the `compose` folders in each module.
 
 To pull submodule doc, use command `git submodule update --init --recursive`.

@@ -1,88 +1,144 @@
 # LiteLLM Proxy
 
-本目录维护 LiteLLM 的部署适配，不 fork 或修改 LiteLLM 上游业务逻辑。提供可复现的本地基线：共享 PostgreSQL、共享 Redis、单副本与双副本 LiteLLM；凭据不写入仓库。
+Deployment image and local baseline for the upstream [LiteLLM Proxy](https://github.com/BerriAI/litellm).
 
-## 本地启动
+The image packages an unmodified LiteLLM release with the dashboard, a pre-generated Prisma query engine, and a secret-aware entrypoint. Compose provides PostgreSQL 18, Valkey 9, and single/HA proxy profiles.
 
-准备不会被 Git 跟踪的配置。不要把 `.env` 发送到聊天、日志或提交中。
+## Image Highlights
+
+- **Latest upstream by default**: resolves the latest GitHub release at build time. Set `LITELLM_REF` to a tag for reproducible builds.
+- **Self-contained runtime**: builds the Python wheel from source, optionally bundles the LiteLLM dashboard (`BUILD_DASHBOARD=true`), pre-generates the Prisma client, and smoke-tests the query engine during the build.
+- **HA-ready entrypoint**: hook scripts under `/opt/litellm/docker-entrypoint.d/` prepare secrets/configuration and run one advisory-lock-protected Prisma migration on the primary replica.
+- **Secret-aware startup**: reads Docker secret files only inside the container entrypoint and builds `DATABASE_URL` at runtime.
+- **Operational defaults**: `tini` as PID 1, port `4000`, `/health/readiness` healthcheck, and `start-litellm.sh` argument passthrough.
+
+## Build
+
+```bash
+source ./tool.sh
+build_image_no_tag litellm local docker_litellm/litellm.Dockerfile
+
+# Reproducible build
+build_image_no_tag litellm src-<sha12> docker_litellm/litellm.Dockerfile \
+  --build-arg LITELLM_REF=v1.113.5
+
+# API-only image without the dashboard
+build_image_no_tag litellm local docker_litellm/litellm.Dockerfile \
+  --build-arg BUILD_DASHBOARD=false
+```
+
+## Run with Compose
 
 ```bash
 cd docker_litellm/compose
 cp .env.example .env
-# 在 .env 中生成并填写 LITELLM_MASTER_KEY、POSTGRES_PASSWORD、REDIS_PASSWORD。
-# 真实上游调用另行填写 UPSTREAM_PROVIDER、UPSTREAM_API_KEY、UPSTREAM_BASE_URL、UPSTREAM_MODEL。
+# Fill LITELLM_MASTER_KEY, POSTGRES_PASSWORD, and REDIS_PASSWORD in .env.
 docker compose --env-file .env -f docker-compose.litellm.yml --profile single up -d
-
-docker compose -f docker-compose.litellm.yml --profile single down
 ```
 
-Compose 的项目、显式容器和外部网络均以仓库既有的 `PROFILE_ENV` 推导，默认实例为
-`litellm-baseline`：Compose project 为 `litellm-baseline-svc-litellm`，网络为
-`litellm-baseline-svc-litellm-net`。若需与另一套本地 LiteLLM 基线并行运行，在同一条命令前
-设置不同实例名；不要混用 `-p` 或 `COMPOSE_PROJECT_NAME`，以免项目名与显式容器/网络命名源分离。
+- `--profile single`: starts `litellm-1` on `127.0.0.1:4000`.
+- `--profile ha`: adds `litellm-2` on `127.0.0.1:4001`; it waits for `litellm-1` to migrate and become healthy.
+- PostgreSQL and Valkey are internal-only; their data is bound to `/data/storage/database/postgres-18` and `/data/storage/database/valkey` (UID/GID `999:999`).
+- `PROFILE_ENV` namespaces the Compose project, containers, and network. Use it to run parallel stacks; do not mix `-p` or `COMPOSE_PROJECT_NAME`.
+- The bundled Compose file does not mount `compose/config.yaml`; add a bind mount to `/opt/litellm/config.yaml` if you want the reference configuration, otherwise the entrypoint creates a minimal config.
+
+Stop the stack with:
 
 ```bash
-PROFILE_ENV=litellm-dev-a docker compose --env-file .env -f docker-compose.litellm.yml --profile single up -d
-PROFILE_ENV=litellm-dev-b docker compose --env-file .env -f docker-compose.litellm.yml --profile single up -d
+docker compose --env-file .env -f docker-compose.litellm.yml --profile single down
 ```
 
-数据库迁移已内嵌至容器入口 `work/start-litellm.sh` 的 bootstrap 阶段：主副本 `litellm-1` 启动时会自动在 PostgreSQL advisory lock 保护下执行 Prisma schema migration，无需单独管理迁移容器。
-双副本模式（`ha` profile）下，`litellm-2` 会自动等待 `litellm-1` 完成迁移并达到 healthy 状态后再启动。若需单独验证迁移过程，亦可执行 `./scripts/run-migration.sh`。
+## Standalone Testing Without PostgreSQL or Redis
 
-默认端口只发布在 `127.0.0.1`：副本 1 为 `4000`，副本 2 为 `4001`。PostgreSQL 与 Redis 不发布宿主机端口。
+For quick local testing, LiteLLM can be started as a single container without PostgreSQL or Redis. Use the bundled `config-standalone.yaml` (with `STORE_MODEL_IN_DB=false`) as the minimal config:
 
-## 配置与安全边界
+```bash
+# Run from docker_litellm/compose.
+LITELLM_MASTER_KEY="sk-litellm-test-change-me"
 
-`config.yaml` 从运行时环境读取管理面 `LITELLM_MASTER_KEY`、`DATABASE_URL` 与 Redis 凭据。
-Compose 不把管理密钥、数据库密码或含密码的连接串写入服务 `environment`：
-它将 `LITELLM_MASTER_KEY`、`POSTGRES_PASSWORD` 和 `REDIS_PASSWORD` 交给 Docker Secret；PostgreSQL 使用官方 `POSTGRES_PASSWORD_FILE`，LiteLLM 的 `start-litellm.sh` 在最终 `exec` 前读取 Secret 文件、构造 `DATABASE_URL` 并立即转交 LiteLLM。
-管理面 key 仅用于 `/user/new`、`/credentials`、`/model/new`、`/key/generate`、`/key/block` 和 `/key/delete` 等管理接口；数据面虚拟 key 应为短期、模型白名单、TTL、预算、RPM、TPM 与 `llm_api` 路由限制的独立 key。
-双副本基线启用 `enable_redis_auth_cache`，并将 `user_api_key_cache_ttl` 设为 1 秒，以使撤销在 30 秒内经共享 Redis 重新校验。
+chmod +x ./obtain-lic.py
+docker rm -f litellm-standalone >/dev/null 2>&1 || true
 
-| 变量 | 是否必填 | 作用 | 风险说明 |
-| --- | ---: | --- | --- |
-| `LITELLM_MASTER_KEY` | 是 | 管理面认证 | 仅放在忽略的 `.env` 或部署 Secret |
-| `POSTGRES_PASSWORD` | 是 | PostgreSQL 密码 | 仅限本地测试或部署 Secret |
-| `REDIS_PASSWORD` | 是 | Redis 认证 | 仅限本地测试或部署 Secret |
-| `UPSTREAM_API_KEY` | 真实调用时是 | 上游模型凭据 | 仅由本地验证客户端读取；不会注入 LiteLLM 容器、不提交、不打印 |
-| `UPSTREAM_PROVIDER` | 真实调用时是 | 上游 provider 选择 | 当前明确支持 `deepseek` |
-| `UPSTREAM_BASE_URL` | 真实调用时是 | OpenAI 兼容上游地址 | 由环境决定 |
-| `UPSTREAM_MODEL` | 真实调用时是 | 上游模型名 | 用于创建测试模型 |
-| `REDIS_CIRCUIT_BREAKER_RECOVERY_TIMEOUT` | `5` | Redis 断连后的 LiteLLM 缓存恢复探测窗口（秒） | 恢复期间管理面可能暂时返回 500 |
+docker run -d \
+  --pull=never \
+  --name litellm-standalone \
+  --hostname litellm-standalone \
+  --restart unless-stopped \
+  -p 127.0.0.1:4000:4000 \
+  -e "LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}" \
+  -e STORE_MODEL_IN_DB=false \
+  -e LITELLM_LOG=INFO \
+  -v "$(pwd)/config-standalone.yaml:/opt/litellm/config.yaml:ro" \
+  quay.io/labnow/litellm:latest
+```
 
-Compose 凭据边界的残余风险：LiteLLM 上游配置接口仍要求 `LITELLM_MASTER_KEY` 与 `DATABASE_URL` 在其最终进程环境中可见；本基线已接受这一点。
-凭据不出现在 Compose 渲染、容器 `docker inspect` metadata、命令行参数、容器日志或运行时临时文件中。
-使用具有 Docker daemon 访问权限或容器内同等调试权限的主体仍应视为高权限主体，不应以该边界替代主机与容器访问控制。
+Verify the proxy:
 
-## SpendLogs 数据保留
+```bash
+curl http://127.0.0.1:4000/health/readiness
+curl -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" http://127.0.0.1:4000/v1/models
+curl -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" http://127.0.0.1:4000/health/license
+```
 
-`LiteLLM_SpendLogs` 是 LiteLLM 计量明细的事实源。
-labnow-shell 的用量观测从 `/spend/logs/v2` 按水位线增量摄入并写入自有聚合表；某一历史时间段已成功摄入后，该时间段的 SpendLogs 行可以清理，清理不会影响已写入的下游聚合表。
-清理前仍须确认对应水位线已持久化、聚合写入成功，且没有其他仍依赖该明细表的消费者。
+Notes:
 
-本仓固定的 LiteLLM `v1.97.0-dev.1` / `ead62528e607b9d8e61273def638799c9c3a69ba` 已支持在 `general_settings` 中设置 `maximum_spend_logs_retention_period`。
-经配置变更评审后，可使用以下配置启用 LiteLLM 自带的定时清理；`"7d"` 表示删除早于当前时间 7 天的 SpendLogs。当前基线**未**启用该项，本批次仅登记策略，不修改 `config.yaml`。
+- Replace `sk-litellm-test-change-me` with your own test key.
+- `-p 127.0.0.1:4000:4000` binds port `4000` to localhost only. Use `-p 4000:4000` to expose it on all interfaces.
+- `--pull=never` uses the already-pulled local image; omit it if Docker should pull the image automatically.
+- To add models, edit `docker_litellm/compose/config-standalone.yaml` and run `docker restart litellm-standalone`.
+- Stop and remove the test container with `docker rm -f litellm-standalone`.
+
+### License Injection
+
+`obtain-lic.py` is executed as an executable `.py` hook before LiteLLM starts. It obtains LiteLLM licence and stores it at `/run/secrets/litellm_license`. And then `config-standalone.yaml` reads the file into the LiteLLM process environment:
 
 ```yaml
-general_settings:
-  maximum_spend_logs_retention_period: "7d"
+environment_variables:
+  LITELLM_LICENSE: os.environ/oidc/file//run/secrets/litellm_license
 ```
 
-该固定 commit 的 [`SpendLogCleanup`](https://github.com/BerriAI/litellm/blob/ead62528e607b9d8e61273def638799c9c3a69ba/litellm/proxy/db/db_transaction_queue/spend_log_cleanup.py#L53-L75) 会读取此配置并按保留期计算清理边界；[`proxy_server.py`](https://github.com/BerriAI/litellm/blob/ead62528e607b9d8e61273def638799c9c3a69ba/litellm/proxy/proxy_server.py#L8318-L8353) 会在该配置存在时注册清理任务（未另行配置时按 `1d` 间隔执行）。
+`os.environ/...` triggers LiteLLM's secret resolver, and `oidc/file//...` reads the absolute file path from the default allowed secret directory `/run/secrets`. LiteLLM then verifies the license locally against the generated `public_key.pem`. If the hook writes to another path, either place it under `/run/secrets` or extend `LITELLM_OIDC_ALLOWED_CREDENTIAL_DIRS`. The same pattern works for any generated `KEY=VALUE` secret: write the value to a file and map it under `environment_variables`.
 
-保留窗口必须大于下游增量摄入的端到端延迟，包括分钟级延迟、任务重试和短暂故障恢复时间；建议至少保留 **7 天**。不要以一次成功的摄入为依据立即清理最近数据，以免水位线尚未推进或重试中的批次出现缺口。
+## Startup Contract
 
-## Readiness 与 Redis 说明
+`/opt/litellm/docker-entrypoint.sh` runs executable files in `/opt/litellm/docker-entrypoint.d/` in sorted order:
 
-LiteLLM的公开 `/health/readiness` 仅返回服务与数据库连通性，不将 Redis 纳入公开 readiness。
-因此 Compose 健康检查只能确认 LiteLLM + PostgreSQL；可额外从每个 LiteLLM 容器执行 Redis `PING` 确认。
-若 Redis 不可用，多副本认证缓存、RPM/TPM limiter 与协调结论无效，不能宣称为高可用。
-Redis 恢复后，LiteLLM 的认证缓存 circuit breaker 需要经过 `REDIS_CIRCUIT_BREAKER_RECOVERY_TIMEOUT` 后才会重新探测，默认 5 秒。
-跨副本 SpendLog 只证明 PostgreSQL 可见性，不是 Redis Spend counter 或预算准入控制证据。
+| Hook | Purpose |
+| --- | --- |
+| `*.envsh` | Sourced in the entrypoint shell so exports reach the final process. |
+| `*.sh`, `*.py` | Executed directly. |
+| `10-setup-env.envsh` | Sets `HOME`/`PRISMA_HOME_DIR=/opt/litellm`, loads `*_FILE` secrets, builds `DATABASE_URL`, and defaults `STORE_PROMPTS_IN_SPEND_LOGS=false`. |
+| `20-default-config.sh` | Creates a minimal `config.yaml` only when none is mounted. |
+| `run-migration-locked.py` | With `LITELLM_RUN_BOOTSTRAP_MIGRATION=true`, acquires a PostgreSQL advisory lock and runs LiteLLM migrations before the proxy starts. |
+| `obtain-lic.py` (standalone mount) | Generates the test key pair and license, then writes the license file consumed by `config-standalone.yaml`. |
 
-## 常见问题
+The default command starts `/opt/litellm/start-litellm.sh`, which runs `litellm --config config.yaml --port 4000 --host 0.0.0.0`. Extra arguments passed to the image are executed directly when the first argument is a command, otherwise they are forwarded to `litellm`.
 
-- `LITELLM_MASTER_KEY` 或数据库密码缺失：先检查被忽略的 `demo/.env`，不要将其内容贴出。
-- readiness 未连接数据库：查看 `docker compose ... logs postgres litellm-1`，并保留卷以便排查迁移。
-- Redis 探针失败：先确认 `redis` health 与密码一致，再做双副本撤销验证。
-- 上游调用：仅在 `.env` 中提供专用、低权限、可轮换的测试 key。
+## Configuration
+
+| Variable | Default / Required | Notes |
+| --- | --- | --- |
+| `LITELLM_MASTER_KEY` / `LITELLM_MASTER_KEY_FILE` | Required | Management API key. |
+| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT` | Required / `litellm`, `postgres`, `5432` | Used to construct `DATABASE_URL` when `POSTGRES_PASSWORD_FILE` is set. |
+| `POSTGRES_PASSWORD` / `POSTGRES_PASSWORD_FILE` | Required | PostgreSQL password. |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` / `REDIS_PASSWORD_FILE` | Required | Shared Valkey/Redis cache and coordination. |
+| `LITELLM_RUN_BOOTSTRAP_MIGRATION` | `false` | Set to `true` on the primary replica only. |
+| `LITELLM_DISABLE_PRISMA_SCHEMA_UPDATE` | Forced `true` | Entrypoint blocks migrations in proxy processes; bootstrap unlocks it for its child. |
+| `STORE_PROMPTS_IN_SPEND_LOGS` | `false` | Keeps metering while avoiding prompt/completion content in SpendLogs. |
+| `LITELLM_PORT`, `LITELLM_HOST` | `4000`, `0.0.0.0` | Proxy listen address. |
+| `REDIS_CIRCUIT_BREAKER_RECOVERY_TIMEOUT` | `5` | Seconds before LiteLLM re-probes Redis after an outage. |
+| `MIGRATION_LOCK_HOLD_SECONDS` | `0` | Test-only delay while holding the migration lock. |
+
+`config.yaml` is read from `/opt/litellm/config.yaml`; if absent, the entrypoint creates a minimal file with an empty `model_list`. `compose/config.yaml` is a ready-to-mount reference that enables PostgreSQL-backed models, Redis auth caching, and content redaction; mount it or provide your own config, then add models through the management API or `model_list`. When running standalone with database-backed features, mount a config and provide either `DATABASE_URL` directly or `POSTGRES_PASSWORD_FILE` plus the `POSTGRES_*` variables; see [Standalone Testing Without PostgreSQL or Redis](#standalone-testing-without-postgresql-or-redis) for a DB-less test setup.
+
+## Pitfalls to Watch
+
+- **Not reproducible unless pinned**: empty `LITELLM_REF` means every build tracks the latest upstream release, so upstream behavior may change between builds.
+- **Prisma is not in the `[proxy]` extra**: the image installs `prisma>=0.11.0,<1.0` explicitly and generates the client at build time. Keep Node in the runtime image and `PRISMA_HOME_DIR=/opt/litellm`; otherwise migration/query-engine startup fails.
+- **Secrets remain in the final process**: Compose avoids secrets in container metadata, argv, and logs, but LiteLLM still requires `LITELLM_MASTER_KEY` and `DATABASE_URL` in its process environment. Treat host/Docker daemon access as privileged.
+- **Redis is not part of readiness**: `/health/readiness` checks LiteLLM and PostgreSQL only. Redis outages break shared auth cache, rate limiting, and multi-replica coordination; probe Redis separately. Revoked key cache entries expire within `user_api_key_cache_ttl: 1` second.
+- **Run migration once**: only `litellm-1`/the primary should set `LITELLM_RUN_BOOTSTRAP_MIGRATION=true`. The advisory lock prevents concurrent migrations, but not misconfiguration; secondary replicas must wait for the primary to become healthy.
+- **SpendLogs retention is disabled by default**: if enabling `maximum_spend_logs_retention_period` in `general_settings`, keep at least 7 days and verify downstream ingestion watermarks and aggregates before cleanup. `LiteLLM_SpendLogs` is the metering source of truth.
+- **Entrypoint hooks need execute permission**: `.envsh`, `.sh`, and `.py` files without `+x` are ignored. `.envsh` files are sourced; other scripts run as child processes.
+- **Healthcheck scope**: the default healthcheck only proves the local LiteLLM process can reach PostgreSQL; it does not validate upstream model credentials or Redis.
+- **Use scoped data-plane keys**: reserve `LITELLM_MASTER_KEY` for management endpoints and issue short-lived virtual keys with model, TTL, budget, and rate limits.

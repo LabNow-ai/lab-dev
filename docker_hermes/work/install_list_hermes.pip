@@ -1,0 +1,20 @@
+%% The base image ships Python 3.13, while upstream gates these core dependencies
+%% behind `python_version >= '3.14'`; install them explicitly so they are not skipped.
+dotenv
+rich
+psutil
+uvicorn[standard]
+wcwidth
+openai==2.54.0
+fire==0.7.1
+firecrawl-anydoc==0.2.4
+prompt_toolkit==3.0.53
+croniter==6.2.4
+snowballstemmer==3.1.1
+Markdown==3.11.2
+browser-harness==0.1.13
+pathspec==1.1.1
+ptyprocess>=0.7.0,<1
+pillow-heif>=1.4.0,<2
+resvg-py==0.5.0
+nemo-relay>=0.11,<0.12
