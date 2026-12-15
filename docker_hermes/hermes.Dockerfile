@@ -59,8 +59,8 @@ RUN set -eux \
  && (cd ui-tui && NODE_OPTIONS=--max-old-space-size=1536 npm run build) \
  && mkdir -pv hermes_cli/tui_dist && cp ui-tui/dist/entry.js hermes_cli/tui_dist/ \
  ## ---------- Link hermes-agent itself (editable, no deps) + install-method stamp ----------
- && cd /opt/hermes \
- && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" 'uvicorn[standard]' \
+ && cd /opt/hermes && . /opt/utils/script-utils.sh && install_pip ./install_list_hermes.pip \
+ && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" \
  && mkdir -pv /opt/hermes/bin \
  && ln -sf /opt/hermes/docker/hermes-exec-shim.sh /opt/hermes/bin/hermes \
  && chmod 0755 /opt/hermes/bin/hermes \
@@ -84,9 +84,8 @@ COPY --from=builder /opt/hermes /opt/hermes
 # Discover the real python site-packages so legacy env-var fallbacks point at the right tree.
 # Keep explicit versioned fallbacks around in case detection runs before the first pip install.
 RUN set -eux && cd /opt/hermes \
- && . /opt/utils/script-utils.sh && install_apt /opt/hermes/install_list_hermes.apt \
+ && . /opt/utils/script-utils.sh && install_apt ./install_list_hermes.apt && install_pip ./install_list_hermes.pip \
  && uv pip install ./vendor/*.whl && rm -rf ./vendor \
- && uv pip install dotenv rich psutil \
  && uv pip install -e ".[all,messaging,anthropic,bedrock,azure-identity,hindsight,matrix]" 'uvicorn[standard]' \
  && rm -rf /opt/hermes/bin \
  && ln -sf /opt/hermes/start-hermes.sh /opt/conda/bin/hermes /usr/local/bin/ \
