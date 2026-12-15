@@ -4,6 +4,10 @@
 
 model_list: []
 
+environment_variables:
+  # The secret resolver reads it and exports it as LITELLM_LICENSE inside the LiteLLM process.
+  LITELLM_LICENSE: os.environ/oidc/file//run/secrets/litellm_license
+
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL

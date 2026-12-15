@@ -48,6 +48,57 @@ Stop the stack with:
 docker compose --env-file .env -f docker-compose.litellm.yml --profile single down
 ```
 
+## Standalone Testing Without PostgreSQL or Redis
+
+For quick local testing, LiteLLM can be started as a single container without PostgreSQL or Redis. Use the bundled `config-standalone.yaml` (with `STORE_MODEL_IN_DB=false`) as the minimal config:
+
+```bash
+# Run from docker_litellm/compose.
+LITELLM_MASTER_KEY="sk-litellm-test-change-me"
+
+chmod +x ./obtain-lic.py
+docker rm -f litellm-standalone >/dev/null 2>&1 || true
+
+docker run -d \
+  --pull=never \
+  --name litellm-standalone \
+  --hostname litellm-standalone \
+  --restart unless-stopped \
+  -p 127.0.0.1:4000:4000 \
+  -e "LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}" \
+  -e STORE_MODEL_IN_DB=false \
+  -e LITELLM_LOG=INFO \
+  -v "$(pwd)/config-standalone.yaml:/opt/litellm/config.yaml:ro" \
+  quay.io/labnow/litellm:latest
+```
+
+Verify the proxy:
+
+```bash
+curl http://127.0.0.1:4000/health/readiness
+curl -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" http://127.0.0.1:4000/v1/models
+curl -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" http://127.0.0.1:4000/health/license
+```
+
+Notes:
+
+- Replace `sk-litellm-test-change-me` with your own test key.
+- `-p 127.0.0.1:4000:4000` binds port `4000` to localhost only. Use `-p 4000:4000` to expose it on all interfaces.
+- `--pull=never` uses the already-pulled local image; omit it if Docker should pull the image automatically.
+- To add models, edit `docker_litellm/compose/config-standalone.yaml` and run `docker restart litellm-standalone`.
+- Stop and remove the test container with `docker rm -f litellm-standalone`.
+
+### License Injection
+
+`obtain-lic.py` is executed as an executable `.py` hook before LiteLLM starts. It obtains LiteLLM licence and stores it at `/run/secrets/litellm_license`. And then `config-standalone.yaml` reads the file into the LiteLLM process environment:
+
+```yaml
+environment_variables:
+  LITELLM_LICENSE: os.environ/oidc/file//run/secrets/litellm_license
+```
+
+`os.environ/...` triggers LiteLLM's secret resolver, and `oidc/file//...` reads the absolute file path from the default allowed secret directory `/run/secrets`. LiteLLM then verifies the license locally against the generated `public_key.pem`. If the hook writes to another path, either place it under `/run/secrets` or extend `LITELLM_OIDC_ALLOWED_CREDENTIAL_DIRS`. The same pattern works for any generated `KEY=VALUE` secret: write the value to a file and map it under `environment_variables`.
+
 ## Startup Contract
 
 `/opt/litellm/docker-entrypoint.sh` runs executable files in `/opt/litellm/docker-entrypoint.d/` in sorted order:
@@ -59,6 +110,7 @@ docker compose --env-file .env -f docker-compose.litellm.yml --profile single do
 | `10-setup-env.envsh` | Sets `HOME`/`PRISMA_HOME_DIR=/opt/litellm`, loads `*_FILE` secrets, builds `DATABASE_URL`, and defaults `STORE_PROMPTS_IN_SPEND_LOGS=false`. |
 | `20-default-config.sh` | Creates a minimal `config.yaml` only when none is mounted. |
 | `run-migration-locked.py` | With `LITELLM_RUN_BOOTSTRAP_MIGRATION=true`, acquires a PostgreSQL advisory lock and runs LiteLLM migrations before the proxy starts. |
+| `obtain-lic.py` (standalone mount) | Generates the test key pair and license, then writes the license file consumed by `config-standalone.yaml`. |
 
 The default command starts `/opt/litellm/start-litellm.sh`, which runs `litellm --config config.yaml --port 4000 --host 0.0.0.0`. Extra arguments passed to the image are executed directly when the first argument is a command, otherwise they are forwarded to `litellm`.
 
@@ -77,7 +129,7 @@ The default command starts `/opt/litellm/start-litellm.sh`, which runs `litellm 
 | `REDIS_CIRCUIT_BREAKER_RECOVERY_TIMEOUT` | `5` | Seconds before LiteLLM re-probes Redis after an outage. |
 | `MIGRATION_LOCK_HOLD_SECONDS` | `0` | Test-only delay while holding the migration lock. |
 
-`config.yaml` is read from `/opt/litellm/config.yaml`; if absent, the entrypoint creates a minimal file with an empty `model_list`. `compose/config.yaml` is a ready-to-mount reference that enables PostgreSQL-backed models, Redis auth caching, and content redaction; mount it or provide your own config, then add models through the management API or `model_list`. When running standalone without Compose, mount a config and provide either `DATABASE_URL` directly or `POSTGRES_PASSWORD_FILE` plus the `POSTGRES_*` variables.
+`config.yaml` is read from `/opt/litellm/config.yaml`; if absent, the entrypoint creates a minimal file with an empty `model_list`. `compose/config.yaml` is a ready-to-mount reference that enables PostgreSQL-backed models, Redis auth caching, and content redaction; mount it or provide your own config, then add models through the management API or `model_list`. When running standalone with database-backed features, mount a config and provide either `DATABASE_URL` directly or `POSTGRES_PASSWORD_FILE` plus the `POSTGRES_*` variables; see [Standalone Testing Without PostgreSQL or Redis](#standalone-testing-without-postgresql-or-redis) for a DB-less test setup.
 
 ## Pitfalls to Watch
 
