@@ -36,6 +36,22 @@ then downloads the matching Linux binary for the target architecture. This means
 rebuilding the same image later can pick up a newer stable release. The UI still needs
 to be enabled in the server configuration with `ui = true`.
 
+## Debug with Docker Compose
+
+After building the image, start the local development server with:
+
+```bash
+cp docker_openbao/compose/.env.example docker_openbao/compose/.env
+docker compose --env-file docker_openbao/compose/.env \
+  -f docker_openbao/compose/docker-compose.openbao.yml up -d
+docker compose --env-file docker_openbao/compose/.env \
+  -f docker_openbao/compose/docker-compose.openbao.yml logs -f openbao
+```
+
+The Compose stack binds port 8200 to localhost and starts OpenBao in development
+mode with the root token from `OPENBAO_DEV_ROOT_TOKEN_ID`. This configuration is
+for local debugging only.
+
 ## OIDC login for the Web UI
 
 The server configuration example [`demo/openbao-oidc.hcl`](demo/openbao-oidc.hcl)
