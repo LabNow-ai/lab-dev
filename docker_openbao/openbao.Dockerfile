@@ -2,11 +2,12 @@
 
 ARG BASE_NAMESPACE
 ARG BASE_IMG="atom"
+ARG BASE_IMG_BUILD="base"
 ARG OPENBAO_SOURCE_REPOSITORY="https://github.com/openbao/openbao.git"
 
 
 # Stage 1: download the latest stable OpenBao release.
-FROM ${BASE_NAMESPACE:+$BASE_NAMESPACE/}${BASE_IMG} AS builder
+FROM ${BASE_NAMESPACE:+$BASE_NAMESPACE/}${BASE_IMG_BUILD} AS builder
 ARG TARGETARCH
 
 COPY work/script-setup-openbao.sh /opt/utils/script-setup-openbao.sh
