@@ -14,7 +14,7 @@ cluster_addr = "https://openbao.example.com:8201"
 disable_mlock = true
 
 storage "raft" {
-  path    = "/openbao/data"
+  path    = "/opt/openbao/data"
   node_id = "openbao-1"
 }
 
@@ -23,8 +23,8 @@ listener "tcp" {
   cluster_address = "0.0.0.0:8201"
 
   tls_disable     = false
-  tls_cert_file   = "/openbao/tls/tls.crt"
-  tls_key_file    = "/openbao/tls/tls.key"
+  tls_cert_file   = "/opt/openbao/tls/tls.crt"
+  tls_key_file    = "/opt/openbao/tls/tls.key"
 }
 
 # Optional: set this only when the OpenBao UI is served behind a reverse proxy

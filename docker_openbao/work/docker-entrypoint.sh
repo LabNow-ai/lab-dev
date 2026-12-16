@@ -2,7 +2,7 @@
 # Distributed under the terms of the Modified BSD License.
 set -eu
 
-BAO_CONFIG_DIR="${BAO_CONFIG_DIR:-/openbao/config}"
+BAO_CONFIG_DIR="${BAO_CONFIG_DIR:-/opt/openbao/config}"
 mkdir -p "${BAO_CONFIG_DIR}"
 
 if [ -n "${BAO_LOCAL_CONFIG:-}" ]; then
