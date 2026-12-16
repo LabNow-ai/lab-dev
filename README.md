@@ -24,14 +24,17 @@ Below is the directory map of all specialized modules maintained in this reposit
 | :--- | :--- | :--- | :--- | :--- |
 | **`docker_casdoor`** | `labnow/casdoor` | IAM / SSO Identity Gateway | `8000`, `389`, `1812` | `/opt/casdoor/files` |
 | **`docker_clash`** | `labnow/clash` | Network Proxy Core (Mihomo) & UIs | `7890`, `9090`, `1053` | `/opt/clash/config` |
+| **`docker_coder`** | `labnow/coder` | Coder CLI, Terraform, and pre-cached Terraform providers | — | — |
 | **`docker_devbox`** | `labnow/developer` | JupyterLab, VS Code, RStudio Server | `8888`, `9999`, `8787` | `/root` |
 | **`docker_gui`** | `labnow/gui-linux` | Selkies-GStreamer WebRTC GUI sessions | `8080` | `/tmp/runtime-root` |
 | **`docker_hermes`** | `labnow/hermes` | Hermes Autonomous Agent Workspace | `9119` | `/root/workspace` |
+| **`docker_ignis`** | `labnow/ignis` | Self-hosted Obsidian vault sync server | `8080` | `/root/workspaces/obsidian` |
 | **`docker_keycloak`** | `labnow/keycloak` | Quarkus-based IAM / OAuth2 | `8080` | `/opt/keycloak/data` |
 | **`docker_litellm`** | `labnow/litellm` | LiteLLM OpenAI-compatible API Proxy | `4000` | `/opt/litellm` |
 | **`docker_logent`** | `labnow/logent` | Supervisord + logrotate + Vector pipeline | — | — |
 | **`docker_nocobase`** | `labnow/nocobase` | Extensible Low-code Platform | `13000` | `/opt/nocobase/storage` |
 | **`docker_openclaw`** | `labnow/openclaw` | AI Agent Automation Gateway | `18789`, `18790` | `/root/.openclaw/data` |
+| **`docker_openbao`** | `labnow/openbao` | Secrets and Encryption Management | `8200` | `/opt/openbao/config`, `/opt/openbao/data`, `/opt/openbao/logs` |
 | **`docker_openresty`** | `labnow/openresty` | Nginx + Lua + acme.sh SSL certificate | `80`, `443` | `/etc/nginx/ssl`, `/root/.acme.sh` |
 | **`docker_searxng`** | `labnow/searxng` | Privacy Metasearch Engine | `8080`, `9001` | `/etc/searxng` |
 | **`docker_storebox`** | `labnow/storebox` | Alist WebDAV + Rclone Cloud Storage | `5244`, `5572` | `/opt/alist/data`, `/root/.config/rclone` |

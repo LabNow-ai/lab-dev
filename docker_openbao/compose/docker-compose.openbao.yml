@@ -1,0 +1,39 @@
+# Use PROFILE_ENV to run multiple local OpenBao stacks side by side.
+name: ${PROFILE_ENV:-X}-svc-openbao
+
+networks:
+  net-openbao:
+    name: ${PROFILE_ENV:-X}-svc-net-openbao
+
+volumes:
+  openbao-config:
+    name: ${PROFILE_ENV:-X}-svc-vol-openbao-config
+  openbao-data:
+    name: ${PROFILE_ENV:-X}-svc-vol-openbao-data
+  openbao-logs:
+    name: ${PROFILE_ENV:-X}-svc-vol-openbao-logs
+
+services:
+  openbao:
+    image: ${OPENBAO_IMAGE:?set OPENBAO_IMAGE in .env}
+    hostname: svc-openbao
+    container_name: ${OPENBAO_CONTAINER_NAME:-${PROFILE_ENV:-X}-svc-openbao}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      BAO_ADDR: http://127.0.0.1:8200
+      BAO_DEV_ROOT_TOKEN_ID: ${OPENBAO_DEV_ROOT_TOKEN_ID:-root}
+      BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports:
+      - "${OPENBAO_PUBLISH_HOST:-127.0.0.1}:${OPENBAO_PORT:-8200}:8200"
+    volumes:
+      - openbao-config:/opt/openbao/config
+      - openbao-data:/opt/openbao/data
+      - openbao-logs:/opt/openbao/logs
+    networks: ["net-openbao"]
+    healthcheck:
+      test: ["CMD", "bao", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
