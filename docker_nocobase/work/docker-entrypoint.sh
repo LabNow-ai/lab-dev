@@ -9,6 +9,9 @@ if [ -d "/opt/nocobase/storage/scripts" ]; then
   done
 fi
 
-source /etc/profile.d/path-*.sh
+for path_script in /etc/profile.d/path-*.sh; do
+  [ -f "$path_script" ] || continue
+  source "$path_script"
+done
 
 cd /opt/nocobase && yarn nocobase install --lang=${LOCALE:-"zh-CN"} && exec yarn start --quickstart
