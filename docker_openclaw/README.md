@@ -15,6 +15,13 @@ You can configure bind settings at runtime using the following environment varia
 - `OPENCLAW_GATEWAY_BIND`: Binding network interface (defaults to `lan` which resolves to the local network IP).
 - `OPENCLAW_GATEWAY_PORT`: Binding HTTP port (defaults to `18789`).
 
+### Gateway Authentication
+
+`OPENCLAW_DISABLE_AUTH` defaults to `0`, which keeps token or trusted-proxy authentication enabled.
+Set it to `1` to skip login and device pairing. On every start, the script sets `gateway.auth.mode` to `none`, forces the gateway to bind to `loopback` regardless of `OPENCLAW_GATEWAY_BIND`, and removes any saved token, password, trusted-proxy settings, and trusted proxy list.
+
+**Warning:** Enable this only behind a trusted reverse proxy in the same container, with access controlled by JupyterHub or a private Codespaces port. Anyone who can reach the proxy on port **80** can use OpenClaw without a password or device pairing.
+
 ---
 
 ## 2. Data Persistence
